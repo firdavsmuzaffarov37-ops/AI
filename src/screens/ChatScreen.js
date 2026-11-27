@@ -1,0 +1,511 @@
+import React, { useEffect, useRef, useState } from "react";
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import {
+  History,
+  MessageSquare,
+  Plus,
+  Search,
+  Sparkles,
+  Trash2,
+  X,
+} from "lucide-react-native";
+import MessageBubble from "../components/MessageBubble";
+import TypingIndicator from "../components/TypingIndicator";
+import PromptBar from "../components/PromptBar";
+import { useTheme } from "../context/ThemeContext";
+import { useAppData } from "../context/AppDataContext";
+
+const FOLLOW_UPS = [
+  "Summarize key takeaways",
+  "Turn this into an action plan",
+  "Give me 3 creative alternatives",
+];
+
+export default function ChatScreen({ navigation }) {
+  const { width } = useWindowDimensions();
+  const isWide = width >= 1060;
+  const isMobile = width < 768;
+
+  const { theme, isDark } = useTheme();
+  const {
+    filteredConversations,
+    activeConversation,
+    activeConversationId,
+    setActiveConversationId,
+    searchQuery,
+    setSearchQuery,
+    createConversation,
+    sendMessage,
+    deleteConversation,
+    isTyping,
+    addNote,
+    aiSettings,
+  } = useAppData();
+
+  const [input, setInput] = useState("");
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const scrollRef = useRef(null);
+
+  useEffect(() => {
+    setTimeout(() => {
+      scrollRef.current?.scrollToEnd({ animated: true });
+    }, 120);
+  }, [activeConversation?.messages?.length, isTyping]);
+
+  const handleSend = (text) => {
+    const clean = (text || "").trim();
+    if (!clean) return;
+    setInput("");
+    sendMessage(clean, activeConversation?.id);
+  };
+
+  const handleSaveToNotes = (message) => {
+    addNote({
+      title: activeConversation?.title || "Saved AI Insight",
+      content: message.text.replace(/\*\*/g, ""),
+      tag: "Ideas",
+      accent: "#6366F1",
+    });
+  };
+
+  const renderHistoryList = (closeOnSelect = false) => (
+    <View style={styles.historyPanelInner}>
+      <View style={styles.historyHeader}>
+        <Text style={[styles.historyTitle, { color: theme.text }]}>Conversations</Text>
+        <Pressable
+          onPress={() => {
+            createConversation();
+            if (closeOnSelect) setHistoryOpen(false);
+          }}
+          style={[
+            styles.historyNewBtn,
+            { backgroundColor: "rgba(124, 58, 237, 0.22)", borderColor: theme.glassBorderStrong },
+          ]}
+        >
+          <Plus size={15} color={isDark ? "#E0E7FF" : theme.accent} />
+        </Pressable>
+      </View>
+
+      <View
+        style={[
+          styles.historySearch,
+          { backgroundColor: theme.inputBg, borderColor: theme.glassBorder },
+        ]}
+      >
+        <Search size={14} color={theme.textMuted} />
+        <TextInput
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          placeholder="Search conversations..."
+          placeholderTextColor={theme.textMuted}
+          style={[styles.historySearchInput, { color: theme.text }]}
+        />
+      </View>
+
+      <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }}>
+        {filteredConversations.map((conv) => {
+          const selected = conv.id === activeConversationId;
+          return (
+            <Pressable
+              key={conv.id}
+              onPress={() => {
+                setActiveConversationId(conv.id);
+                if (closeOnSelect) setHistoryOpen(false);
+              }}
+              style={[
+                styles.historyItem,
+                {
+                  backgroundColor: selected
+                    ? isDark
+                      ? "rgba(124, 58, 237, 0.22)"
+                      : "rgba(99, 102, 241, 0.14)"
+                    : "transparent",
+                  borderColor: selected ? theme.glassBorderStrong : "transparent",
+                },
+              ]}
+            >
+              <MessageSquare
+                size={15}
+                color={selected ? "#A78BFA" : theme.textMuted}
+              />
+              <View style={{ flex: 1 }}>
+                <Text
+                  style={[
+                    styles.historyItemTitle,
+                    { color: selected ? theme.text : theme.textSecondary },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {conv.title}
+                </Text>
+                <Text style={[styles.historyItemMeta, { color: theme.textMuted }]}>
+                  {conv.updatedAt} · {conv.messages.length} msgs
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => deleteConversation(conv.id)}
+                accessibilityLabel="Delete conversation"
+                style={{ padding: 4 }}
+              >
+                <Trash2 size={14} color={theme.textMuted} />
+              </Pressable>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+
+  return (
+    <KeyboardAvoidingView
+      style={styles.root}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      <View style={styles.splitRow}>
+        {/* Desktop Conversation List Drawer */}
+        {isWide && (
+          <View
+            style={[
+              styles.sideHistory,
+              {
+                backgroundColor: theme.glass,
+                borderColor: theme.glassBorder,
+                ...(Platform.OS === "web" ? { backdropFilter: "blur(22px)" } : {}),
+              },
+            ]}
+          >
+            {renderHistoryList(false)}
+          </View>
+        )}
+
+        {/* Active Chat Workspace */}
+        <View style={styles.chatMain}>
+          {/* Chat Top Bar */}
+          <View
+            style={[
+              styles.topBar,
+              {
+                backgroundColor: theme.glass,
+                borderColor: theme.glassBorder,
+                ...(Platform.OS === "web" ? { backdropFilter: "blur(20px)" } : {}),
+              },
+            ]}
+          >
+            <View style={styles.topBarLeft}>
+              {!isWide && (
+                <Pressable
+                  onPress={() => setHistoryOpen(true)}
+                  accessibilityLabel="Open conversation history"
+                  style={[
+                    styles.iconBtn,
+                    { backgroundColor: theme.chipBg, borderColor: theme.glassBorder },
+                  ]}
+                >
+                  <History size={17} color={theme.textSecondary} />
+                </Pressable>
+              )}
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.chatTitle, { color: theme.text }]} numberOfLines={1}>
+                  {activeConversation?.title || "ORBYTE AI Chat"}
+                </Text>
+                <View style={styles.modelRow}>
+                  <Sparkles size={11} color="#A78BFA" />
+                  <Text style={[styles.modelText, { color: theme.textMuted }]}>
+                    {aiSettings.model} · Encrypted Session
+                  </Text>
+                </View>
+              </View>
+            </View>
+
+            <Pressable onPress={() => createConversation()}>
+              <LinearGradient
+                colors={theme.primaryGradient}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={styles.newBtn}
+              >
+                <Plus size={15} color="#FFFFFF" />
+                {!isMobile && <Text style={styles.newBtnText}>New Chat</Text>}
+              </LinearGradient>
+            </Pressable>
+          </View>
+
+          {/* Messages List */}
+          <ScrollView
+            ref={scrollRef}
+            style={styles.messagesScroll}
+            contentContainerStyle={[
+              styles.messagesContent,
+              { paddingHorizontal: isMobile ? 14 : 26 },
+            ]}
+            showsVerticalScrollIndicator={false}
+          >
+            {(activeConversation?.messages || []).map((msg) => (
+              <MessageBubble
+                key={msg.id}
+                message={msg}
+                onSaveToNotes={handleSaveToNotes}
+              />
+            ))}
+
+            {isTyping && <TypingIndicator />}
+          </ScrollView>
+
+          {/* Quick Follow-ups + Prompt Composer */}
+          <View style={[styles.composerArea, { paddingHorizontal: isMobile ? 12 : 24 }]}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.followUps}
+            >
+              {FOLLOW_UPS.map((item, idx) => (
+                <Pressable
+                  key={idx}
+                  onPress={() => handleSend(item)}
+                  style={[
+                    styles.followChip,
+                    { backgroundColor: theme.glass, borderColor: theme.glassBorder },
+                  ]}
+                >
+                  <Text style={[styles.followText, { color: theme.textSecondary }]}>
+                    {item}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+
+            <PromptBar
+              value={input}
+              onChangeText={setInput}
+              onSubmit={handleSend}
+              showQuickModes={false}
+              placeholder="Message ORBYTE AI or tap mic to speak..."
+            />
+          </View>
+        </View>
+      </View>
+
+      {/* Mobile / Tablet History Drawer Modal */}
+      <Modal
+        visible={historyOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setHistoryOpen(false)}
+      >
+        <Pressable style={styles.modalBg} onPress={() => setHistoryOpen(false)}>
+          <Pressable
+            onPress={(e) => e.stopPropagation()}
+            style={[
+              styles.modalDrawer,
+              {
+                backgroundColor: isDark ? "#0C112B" : "#FFFFFF",
+                borderColor: theme.glassBorderStrong,
+              },
+            ]}
+          >
+            <Pressable
+              onPress={() => setHistoryOpen(false)}
+              style={[styles.modalClose, { backgroundColor: theme.chipBg }]}
+            >
+              <X size={16} color={theme.textSecondary} />
+            </Pressable>
+            {renderHistoryList(true)}
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
+  splitRow: {
+    flex: 1,
+    flexDirection: "row",
+    gap: 14,
+    padding: 14,
+  },
+  sideHistory: {
+    width: 274,
+    borderRadius: 24,
+    borderWidth: 1,
+    padding: 14,
+  },
+  historyPanelInner: {
+    flex: 1,
+  },
+  historyHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 12,
+  },
+  historyTitle: {
+    fontSize: 16,
+    fontWeight: "800",
+  },
+  historyNewBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  historySearch: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    paddingHorizontal: 10,
+    height: 36,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginBottom: 12,
+  },
+  historySearchInput: {
+    flex: 1,
+    fontSize: 12.5,
+  },
+  historyItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+    marginBottom: 6,
+  },
+  historyItemTitle: {
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  historyItemMeta: {
+    fontSize: 11,
+    marginTop: 2,
+  },
+  chatMain: {
+    flex: 1,
+    justifyContent: "space-between",
+  },
+  topBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 20,
+    borderWidth: 1,
+    marginBottom: 10,
+    gap: 10,
+  },
+  topBarLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    flex: 1,
+  },
+  iconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  chatTitle: {
+    fontSize: 16,
+    fontWeight: "800",
+  },
+  modelRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    marginTop: 2,
+  },
+  modelText: {
+    fontSize: 11.5,
+    fontWeight: "500",
+  },
+  newBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 999,
+  },
+  newBtnText: {
+    color: "#FFFFFF",
+    fontSize: 12.5,
+    fontWeight: "700",
+  },
+  messagesScroll: {
+    flex: 1,
+  },
+  messagesContent: {
+    paddingTop: 12,
+    paddingBottom: 18,
+    maxWidth: 880,
+    width: "100%",
+    alignSelf: "center",
+  },
+  composerArea: {
+    paddingTop: 6,
+    paddingBottom: 6,
+    maxWidth: 880,
+    width: "100%",
+    alignSelf: "center",
+  },
+  followUps: {
+    gap: 8,
+    paddingBottom: 10,
+  },
+  followChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  followText: {
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  modalBg: {
+    flex: 1,
+    backgroundColor: "rgba(3, 6, 18, 0.72)",
+    justifyContent: "center",
+    padding: 18,
+  },
+  modalDrawer: {
+    height: "78%",
+    borderRadius: 26,
+    borderWidth: 1,
+    padding: 18,
+  },
+  modalClose: {
+    position: "absolute",
+    right: 14,
+    top: 14,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 10,
+  },
+});
