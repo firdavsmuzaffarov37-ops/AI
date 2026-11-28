@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import {
+  ChevronLeft,
   History,
   MessageSquare,
   Plus,
@@ -48,8 +49,9 @@ const FOLLOW_UPS_BY_LANG = {
 
 export default function ChatScreen({ navigation }) {
   const { width } = useWindowDimensions();
-  const isWide = width >= 1060;
+  const isDesktop = width >= 768;
   const isMobile = width < 768;
+  const [showHistoryPanel, setShowHistoryPanel] = useState(true);
 
   const { theme, isDark } = useTheme();
   const { t, language } = useLanguage();
@@ -99,21 +101,45 @@ export default function ChatScreen({ navigation }) {
   const renderHistoryList = (closeOnSelect = false) => (
     <View style={styles.historyPanelInner}>
       <View style={styles.historyHeader}>
-        <Text style={[styles.historyTitle, { color: theme.text }]}>
-          {language === "uz" ? "Suhbatlar" : language === "ru" ? "Диалоги" : "Conversations"}
-        </Text>
-        <Pressable
-          onPress={() => {
-            createConversation(null, language);
-            if (closeOnSelect) setHistoryOpen(false);
-          }}
-          style={[
-            styles.historyNewBtn,
-            { backgroundColor: "rgba(124, 58, 237, 0.22)", borderColor: theme.glassBorderStrong },
-          ]}
-        >
-          <Plus size={15} color={isDark ? "#E0E7FF" : theme.accent} />
-        </Pressable>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
+          <History size={16} color="#A78BFA" />
+          <Text style={[styles.historyTitle, { color: theme.text }]}>
+            {language === "uz"
+              ? "Suhbatlar tarixi"
+              : language === "ru"
+              ? "История чатов"
+              : "Conversations"}
+          </Text>
+        </View>
+
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Pressable
+            onPress={() => {
+              createConversation(null, language);
+              if (closeOnSelect) setHistoryOpen(false);
+            }}
+            accessibilityLabel="New conversation"
+            style={[
+              styles.historyNewBtn,
+              { backgroundColor: "rgba(124, 58, 237, 0.22)", borderColor: theme.glassBorderStrong },
+            ]}
+          >
+            <Plus size={15} color={isDark ? "#E0E7FF" : theme.accent} />
+          </Pressable>
+
+          {isDesktop && !closeOnSelect && (
+            <Pressable
+              onPress={() => setShowHistoryPanel(false)}
+              accessibilityLabel="Collapse history"
+              style={[
+                styles.historyNewBtn,
+                { backgroundColor: theme.chipBg, borderColor: theme.glassBorder },
+              ]}
+            >
+              <ChevronLeft size={16} color={theme.textSecondary} />
+            </Pressable>
+          )}
+        </View>
       </View>
 
       <View
@@ -192,12 +218,13 @@ export default function ChatScreen({ navigation }) {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <View style={styles.splitRow}>
-        {/* Desktop Conversation List Drawer */}
-        {isWide && (
+        {/* Desktop Conversation History Panel - Always standing right next to the sidebar */}
+        {isDesktop && showHistoryPanel && (
           <View
             style={[
               styles.sideHistory,
               {
+                width: width < 1180 ? 245 : 275,
                 backgroundColor: theme.glass,
                 borderColor: theme.glassBorder,
                 ...(Platform.OS === "web" ? { backdropFilter: "blur(22px)" } : {}),
@@ -222,18 +249,39 @@ export default function ChatScreen({ navigation }) {
             ]}
           >
             <View style={styles.topBarLeft}>
-              {!isWide && (
-                <Pressable
-                  onPress={() => setHistoryOpen(true)}
-                  accessibilityLabel="Open conversation history"
-                  style={[
-                    styles.iconBtn,
-                    { backgroundColor: theme.chipBg, borderColor: theme.glassBorder },
-                  ]}
-                >
-                  <History size={17} color={theme.textSecondary} />
-                </Pressable>
-              )}
+              <Pressable
+                onPress={() => {
+                  if (isDesktop) {
+                    setShowHistoryPanel((prev) => !prev);
+                  } else {
+                    setHistoryOpen(true);
+                  }
+                }}
+                accessibilityLabel="Toggle conversation history"
+                style={[
+                  styles.iconBtn,
+                  {
+                    backgroundColor:
+                      isDesktop && showHistoryPanel
+                        ? "rgba(124, 58, 237, 0.28)"
+                        : theme.chipBg,
+                    borderColor:
+                      isDesktop && showHistoryPanel
+                        ? "#A78BFA"
+                        : theme.glassBorder,
+                  },
+                ]}
+              >
+                <History
+                  size={17}
+                  color={
+                    isDesktop && showHistoryPanel
+                      ? "#FFFFFF"
+                      : theme.textSecondary
+                  }
+                />
+              </Pressable>
+
               <View style={{ flex: 1 }}>
                 <Text style={[styles.chatTitle, { color: theme.text }]} numberOfLines={1}>
                   {activeConversation?.title || "ORBYTE AI Chat"}
