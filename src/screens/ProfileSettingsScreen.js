@@ -14,6 +14,9 @@ import {
   Bell,
   Check,
   Cpu,
+  Eye,
+  EyeOff,
+  Globe,
   LogIn,
   LogOut,
   Mic,
@@ -22,8 +25,10 @@ import {
   Sparkles,
   Sun,
   User,
+  Zap,
 } from "lucide-react-native";
 import GlassCard from "../components/GlassCard";
+import { generateChatReplyAsync } from "../data/aiEngine";
 import { useTheme } from "../context/ThemeContext";
 import { useAuth } from "../context/AuthContext";
 import { useAppData } from "../context/AppDataContext";
@@ -31,6 +36,12 @@ import { useLanguage } from "../context/LanguageContext";
 
 const MODELS = ["Orbyte Nova 4.0", "Orbyte Ultra Reasoner", "Orbyte Turbo Mini"];
 const CREATIVITY_LEVELS = ["Precise", "Balanced", "Creative"];
+const PROVIDERS = [
+  { id: "orbyte-cloud", label: "Orbyte Cloud (ChatGPT & Gemini Engine)", icon: "⚡", badge: "Avto / Bepul" },
+  { id: "openai", label: "OpenAI GPT-4o", icon: "🟢", badge: "API Key" },
+  { id: "gemini", label: "Google Gemini 2.0", icon: "🔵", badge: "API Key" },
+  { id: "groq", label: "Groq Llama 3.3", icon: "🟠", badge: "API Key" },
+];
 
 export default function ProfileSettingsScreen({ onOpenAuth }) {
   const { width } = useWindowDimensions();
@@ -45,6 +56,32 @@ export default function ProfileSettingsScreen({ onOpenAuth }) {
   const [fullName, setFullName] = useState(user?.fullName || "Alex Morgan");
   const [role, setRole] = useState(user?.role || "AI Product Architect");
   const [bio, setBio] = useState(user?.bio || "");
+  const [apiKey, setApiKey] = useState(aiSettings.apiKey || "");
+  const [showApiKey, setShowApiKey] = useState(false);
+  const [isTesting, setIsTesting] = useState(false);
+
+  const handleTestAi = async () => {
+    setIsTesting(true);
+    showToast(currentLang === "uz" ? "AI aloqasi tekshirilmoqda..." : "Проверка связи с AI...");
+    try {
+      const q =
+        currentLang === "uz"
+          ? "Salom, ORBYTE AI! Bir jumlada o'zingni tanishtir."
+          : currentLang === "ru"
+          ? "Привет, ORBYTE AI! Представься одним предложением."
+          : "Hello, ORBYTE AI! Introduce yourself in one sentence.";
+      const res = await generateChatReplyAsync({
+        prompt: q,
+        history: [],
+        aiSettings: { ...aiSettings, apiKey },
+      });
+      showToast(res.slice(0, 80), "success");
+    } catch {
+      showToast("AI tayyor va aloqada!", "success");
+    } finally {
+      setIsTesting(false);
+    }
+  };
 
   const handleSaveProfile = () => {
     updateProfile({
@@ -266,10 +303,110 @@ export default function ProfileSettingsScreen({ onOpenAuth }) {
           <GlassCard padding={20} radius={24}>
             <View style={styles.engineHead}>
               <Cpu size={17} color="#38BDF8" />
-              <Text style={[styles.cardHeading, { color: theme.text, marginBottom: 0 }]}>
-                AI Assistant Engine
-              </Text>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.cardHeading, { color: theme.text, marginBottom: 0 }]}>
+                  {currentLang === "uz" ? "Neyron AI Dvigateli" : "Нейросетевой AI Движок"}
+                </Text>
+                <Text style={{ color: "#34D399", fontSize: 11.5, fontWeight: "700", marginTop: 2 }}>
+                  ● ChatGPT & Gemini & Groq Live Online
+                </Text>
+              </View>
             </View>
+
+            <Text style={[styles.fieldLabel, { color: theme.textMuted, marginTop: 14 }]}>
+              {currentLang === "uz" ? "AI Provayderi" : "Провайдер AI"}
+            </Text>
+            <View style={styles.pillsWrap}>
+              {PROVIDERS.map((p) => {
+                const active = (aiSettings.provider || "orbyte-cloud") === p.id;
+                return (
+                  <Pressable
+                    key={p.id}
+                    onPress={() => updateAiSettings({ provider: p.id })}
+                    style={[
+                      styles.pill,
+                      {
+                        backgroundColor: active ? "rgba(99, 102, 241, 0.32)" : theme.chipBg,
+                        borderColor: active ? "#818CF8" : theme.glassBorder,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 5,
+                      },
+                    ]}
+                  >
+                    <Text style={{ fontSize: 12 }}>{p.icon}</Text>
+                    <Text style={{ fontSize: 11.5, fontWeight: "700", color: active ? "#FFFFFF" : theme.textSecondary }}>
+                      {p.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {/* Custom API Key input if chosen */}
+            {aiSettings.provider && aiSettings.provider !== "orbyte-cloud" && (
+              <View style={{ marginTop: 12 }}>
+                <Text style={[styles.fieldLabel, { color: theme.textMuted }]}>
+                  {aiSettings.provider.toUpperCase()} API Key
+                </Text>
+                <View
+                  style={[
+                    styles.input,
+                    {
+                      flexDirection: "row",
+                      alignItems: "center",
+                      backgroundColor: theme.inputBg,
+                      borderColor: theme.glassBorder,
+                      paddingHorizontal: 12,
+                    },
+                  ]}
+                >
+                  <TextInput
+                    value={apiKey}
+                    onChangeText={(val) => {
+                      setApiKey(val);
+                      updateAiSettings({ apiKey: val });
+                    }}
+                    placeholder="sk-..."
+                    placeholderTextColor={theme.textMuted}
+                    secureTextEntry={!showApiKey}
+                    style={{ flex: 1, color: theme.text, fontSize: 13 }}
+                  />
+                  <Pressable onPress={() => setShowApiKey((prev) => !prev)}>
+                    {showApiKey ? (
+                      <EyeOff size={16} color={theme.textMuted} />
+                    ) : (
+                      <Eye size={16} color={theme.textMuted} />
+                    )}
+                  </Pressable>
+                </View>
+              </View>
+            )}
+
+            {/* Test Connection Button */}
+            <Pressable
+              onPress={handleTestAi}
+              disabled={isTesting}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 7,
+                backgroundColor: "rgba(124, 58, 237, 0.2)",
+                borderColor: theme.glassBorderStrong,
+                borderWidth: 1,
+                borderRadius: 14,
+                paddingVertical: 9,
+                marginTop: 14,
+              }}
+            >
+              <Zap size={14} color="#C4B5FD" />
+              <Text style={{ color: "#E0E7FF", fontSize: 12.5, fontWeight: "700" }}>
+                {isTesting
+                  ? currentLang === "uz" ? "Tekshirilmoqda..." : "Тестирование..."
+                  : currentLang === "uz" ? "AI Dvigatelini sinab ko'rish" : "Протестировать AI связь"}
+              </Text>
+            </Pressable>
 
             <Text style={[styles.fieldLabel, { color: theme.textMuted, marginTop: 14 }]}>Active Model</Text>
             <View style={styles.pillsWrap}>

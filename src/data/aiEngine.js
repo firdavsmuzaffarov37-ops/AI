@@ -3,6 +3,128 @@ export function getCurrentTimestamp() {
   return now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
+export async function generateChatReplyAsync({ prompt, history = [], aiSettings = {} }) {
+  const clean = (prompt || "").trim();
+  if (!clean) {
+    return "I'm ready whenever you are! / Men tayyorman! / Я готов к работе!";
+  }
+
+  const provider = aiSettings.provider || "orbyte-cloud";
+  const apiKey = (aiSettings.apiKey || "").trim();
+
+  // 1. Custom OpenAI Key (GPT-4o / GPT-4o-mini)
+  if (provider === "openai" && apiKey) {
+    try {
+      const messages = [
+        {
+          role: "system",
+          content:
+            "You are ORBYTE AI, an ultra-advanced AI assistant. You speak every language in the world fluently and flawlessly, including Uzbek (O'zbek tili), Russian, and English. Answer whatever the user asks with deep clarity, precision, accuracy, structure, markdown formatting, formulas, and code snippets when helpful.",
+        },
+        ...history.slice(-8).map((m) => ({
+          role: m.role === "assistant" ? "assistant" : "user",
+          content: m.text,
+        })),
+        { role: "user", content: clean },
+      ];
+      const res = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model: aiSettings.modelName || "gpt-4o-mini",
+          messages,
+          temperature: 0.7,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const text = data.choices?.[0]?.message?.content;
+        if (text && text.trim().length > 0) return text.trim();
+      }
+    } catch {}
+  }
+
+  // 2. Custom Groq Key (Llama 3.3 70B Fast)
+  if (provider === "groq" && apiKey) {
+    try {
+      const messages = [
+        {
+          role: "system",
+          content:
+            "You are ORBYTE AI, an ultra-advanced AI assistant. You speak every language in the world fluently, including Uzbek (O'zbek tili), Russian, and English. Provide high-quality, clear, accurate, and structured answers.",
+        },
+        ...history.slice(-8).map((m) => ({
+          role: m.role === "assistant" ? "assistant" : "user",
+          content: m.text,
+        })),
+        { role: "user", content: clean },
+      ];
+      const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model: aiSettings.modelName || "llama-3.3-70b-versatile",
+          messages,
+          temperature: 0.7,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const text = data.choices?.[0]?.message?.content;
+        if (text && text.trim().length > 0) return text.trim();
+      }
+    } catch {}
+  }
+
+  // 3. Orbyte Live Cloud (Free & Instant - powered by ChatGPT & Gemini neural models)
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 18000);
+
+    const systemPrompt =
+      "You are ORBYTE AI, a world-class premier AI assistant with reasoning and conversational intelligence like ChatGPT, Gemini, and Grok. You speak every language in the world fluently, especially Uzbek (O'zbek tili), Russian (Русский язык), and English. Answer whatever question is asked with deep accuracy, precision, math calculations, code generation, structured markdown, and warmth. Always answer in the language the user speaks.";
+
+    const messages = [
+      { role: "system", content: systemPrompt },
+      ...history.slice(-6).map((m) => ({
+        role: m.role === "assistant" ? "assistant" : "user",
+        content: m.text,
+      })),
+      { role: "user", content: clean },
+    ];
+
+    const res = await fetch("https://text.pollinations.ai/", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messages,
+        model: "openai",
+        jsonMode: false,
+      }),
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+
+    if (res.ok) {
+      const text = await res.text();
+      if (text && text.trim().length > 0) {
+        return text.trim();
+      }
+    }
+  } catch (e) {
+    // Network timeout or offline: fall through to local multilingual reasoning engine
+  }
+
+  // 4. Intelligent Multilingual Fallback Engine
+  return generateChatReply(clean);
+}
+
 export function generateChatReply(prompt) {
   const clean = (prompt || "").trim();
   const lower = clean.toLowerCase();

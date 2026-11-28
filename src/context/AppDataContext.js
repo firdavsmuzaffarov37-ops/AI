@@ -6,12 +6,15 @@ import {
   INITIAL_NOTES,
   INITIAL_RESEARCH_REPORTS,
 } from "../data/sampleData";
-import { generateChatReply, getCurrentTimestamp } from "../data/aiEngine";
+import { generateChatReply, generateChatReplyAsync, getCurrentTimestamp } from "../data/aiEngine";
 
 const DATA_STORAGE_KEY = "@orbyte_ai_workspace_v1";
 
 const DEFAULT_AI_SETTINGS = {
   model: "Orbyte Nova 4.0",
+  provider: "orbyte-cloud",
+  apiKey: "",
+  modelName: "gpt-4o-mini",
   voiceAssistant: true,
   autoSummarizeNotes: true,
   streamResponses: true,
@@ -104,7 +107,7 @@ export function AppDataProvider({ children }) {
   }, []);
 
   const sendMessage = useCallback(
-    (text, targetConvId = null) => {
+    async (text, targetConvId = null) => {
       const clean = (text || "").trim();
       if (!clean) return null;
 
@@ -118,6 +121,8 @@ export function AppDataProvider({ children }) {
         timestamp: getCurrentTimestamp(),
       };
 
+      let historyMessages = [];
+
       if (!exists) {
         convId = `conv-${Date.now()}`;
         const freshConv = {
@@ -127,33 +132,55 @@ export function AppDataProvider({ children }) {
           updatedAt: "Just now",
           messages: [userMsg],
         };
+        historyMessages = [userMsg];
         setConversations((prev) => [freshConv, ...prev]);
         setActiveConversationId(convId);
       } else {
         setConversations((prev) =>
           prev.map((c) => {
             if (c.id !== convId) return c;
-            const isDefaultTitle = c.title === "New Conversation";
+            historyMessages = [...c.messages, userMsg];
+            const isDefaultTitle = c.title === "New Conversation" || c.title === "Yangi suhbat";
             return {
               ...c,
               title: isDefaultTitle
                 ? clean.slice(0, 40) + (clean.length > 40 ? "…" : "")
                 : c.title,
               updatedAt: "Just now",
-              messages: [...c.messages, userMsg],
+              messages: historyMessages,
             };
           })
         );
       }
 
       setIsTyping(true);
-      const replyText = generateChatReply(clean);
+      try {
+        const replyText = await generateChatReplyAsync({
+          prompt: clean,
+          history: historyMessages,
+          aiSettings,
+        });
 
-      setTimeout(() => {
         const aiMsg = {
           id: `m-a-${Date.now()}`,
           role: "assistant",
           text: replyText,
+          timestamp: getCurrentTimestamp(),
+        };
+
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === convId
+              ? { ...c, updatedAt: "Just now", messages: [...c.messages, aiMsg] }
+              : c
+          )
+        );
+      } catch (err) {
+        const fallback = generateChatReply(clean);
+        const aiMsg = {
+          id: `m-a-${Date.now()}`,
+          role: "assistant",
+          text: fallback,
           timestamp: getCurrentTimestamp(),
         };
         setConversations((prev) =>
@@ -163,12 +190,13 @@ export function AppDataProvider({ children }) {
               : c
           )
         );
+      } finally {
         setIsTyping(false);
-      }, 950);
+      }
 
       return convId;
     },
-    [activeConversationId, conversations]
+    [activeConversationId, conversations, aiSettings]
   );
 
   const deleteConversation = useCallback(
