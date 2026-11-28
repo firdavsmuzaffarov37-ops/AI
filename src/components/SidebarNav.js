@@ -78,7 +78,11 @@ export default function SidebarNav({
 
   const handleSignOut = () => {
     logout();
-    if (onOpenAuth) onOpenAuth();
+    if (onOpenAuth) {
+      onOpenAuth("Login");
+    } else {
+      onNavigate("Login");
+    }
   };
 
   return (
@@ -389,13 +393,13 @@ export default function SidebarNav({
           ]}
         >
           <View style={[styles.avatar, { backgroundColor: theme.primaryGradient[0] }]}>
-            <Text style={styles.avatarText}>{getInitials(user?.name)}</Text>
+            <Text style={styles.avatarText}>{getInitials(user?.fullName || user?.name || "OR")}</Text>
           </View>
 
           {!collapsed && (
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={[styles.userName, { color: theme.text }]} numberOfLines={1}>
-                {user?.name || "Alex Morgan"}
+                {user?.fullName || user?.name || "Firdavs"}
               </Text>
               <Text style={[styles.userPlan, { color: theme.accentCyan }]}>
                 {user?.plan || t.proPlan || "Orbyte Pro"}

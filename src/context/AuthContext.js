@@ -1,30 +1,45 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-const AUTH_STORAGE_KEY = "@orbyte_ai_auth_v1";
+const AUTH_STORAGE_KEY = "@orbyte_ai_auth_v2";
 
 const DEFAULT_USER = {
-  id: "user-demo-1",
-  fullName: "Alex Morgan",
-  email: "alex@orbyte.ai",
-  role: "AI Product Architect",
-  bio: "Building calm, ambient intelligence and high-craft spatial experiences.",
+  id: "user_firdavs",
+  fullName: "Firdavs",
+  email: "firdavs@orbyte.ai",
+  username: "firdavs",
+  role: "ORBYTE Architect",
+  bio: "Sun'iy intellekt va innovatsion texnologiyalar bilan ishlovchi foydalanuvchi.",
   plan: "Orbyte Pro",
   rememberMe: true,
-  joinedAt: "Member since 2025",
+  joinedAt: "A'zo: 2025",
 };
+
+const INITIAL_ACCOUNTS = [
+  {
+    ...DEFAULT_USER,
+    password: "password123",
+  },
+  {
+    id: "user_ali",
+    fullName: "Ali",
+    email: "ali@orbyte.ai",
+    username: "ali",
+    role: "ORBYTE Tadqiqotchi",
+    bio: "Sun'iy intellekt bo'yicha tahlillar va yangi loyihalar yaratuvchisi.",
+    plan: "Orbyte Pro",
+    rememberMe: true,
+    joinedAt: "A'zo: 2025",
+    password: "password123",
+  },
+];
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(DEFAULT_USER);
   const [isAuthenticated, setIsAuthenticated] = useState(true);
-  const [accounts, setAccounts] = useState([
-    {
-      ...DEFAULT_USER,
-      password: "password123",
-    },
-  ]);
+  const [accounts, setAccounts] = useState(INITIAL_ACCOUNTS);
 
   useEffect(() => {
     AsyncStorage.getItem(AUTH_STORAGE_KEY)
@@ -52,38 +67,51 @@ export function AuthProvider({ children }) {
   };
 
   const login = ({ email, password, rememberMe = true }) => {
-    const normalized = (email || "").trim().toLowerCase();
-    if (!normalized || !normalized.includes("@")) {
-      return { ok: false, error: "Please enter a valid email address." };
+    const raw = (email || "").trim();
+    if (!raw) {
+      return { ok: false, error: "Iltimos, email yoki ismingizni kiriting." };
     }
-    if (!password || password.length < 6) {
-      return { ok: false, error: "Password must be at least 6 characters." };
+    const normalized = raw.toLowerCase();
+
+    // Check existing account by email, username, or full name
+    const existing = accounts.find(
+      (a) =>
+        a.email?.toLowerCase() === normalized ||
+        a.username?.toLowerCase() === normalized ||
+        a.fullName?.toLowerCase() === normalized ||
+        (a.id && a.id.toLowerCase() === `user_${normalized.replace(/[^a-z0-9]/g, "_")}`)
+    );
+
+    if (existing && password && existing.password && existing.password !== password) {
+      return { ok: false, error: "Parol noto'g'ri. Qaytadan urinib ko'ring." };
     }
 
-    const existing = accounts.find((a) => a.email.toLowerCase() === normalized);
-    if (existing && existing.password !== password) {
-      return { ok: false, error: "Incorrect password. Try again or reset your password." };
-    }
+    const cleanUsername = raw.includes("@") ? raw.split("@")[0] : raw;
+    const cleanDisplayName =
+      existing?.fullName ||
+      (raw.includes("@")
+        ? cleanUsername.replace(/[._-]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
+        : raw.charAt(0).toUpperCase() + raw.slice(1));
+
+    const safeId = existing?.id || `user_${cleanUsername.toLowerCase().replace(/[^a-z0-9]/g, "_")}`;
 
     const signedInUser = existing
       ? { ...existing, rememberMe }
       : {
-          id: `user-${Date.now()}`,
-          fullName: normalized
-            .split("@")[0]
-            .replace(/[._-]/g, " ")
-            .replace(/\b\w/g, (c) => c.toUpperCase()),
-          email: normalized,
-          role: "ORBYTE Explorer",
-          bio: "Exploring the future of AI-assisted creation and deep research.",
+          id: safeId,
+          fullName: cleanDisplayName,
+          email: raw.includes("@") ? normalized : `${normalized}@orbyte.ai`,
+          username: cleanUsername.toLowerCase(),
+          role: "ORBYTE Foydalanuvchisi",
+          bio: "ORBYTE AI foydalanuvchisi.",
           plan: "Orbyte Pro",
           rememberMe,
-          joinedAt: "Joined today",
+          joinedAt: "Yangi a'zo",
         };
 
     const nextAccounts = existing
-      ? accounts
-      : [...accounts, { ...signedInUser, password }];
+      ? accounts.map((a) => (a.id === signedInUser.id ? { ...signedInUser, password: password || a.password } : a))
+      : [...accounts, { ...signedInUser, password: password || "password123" }];
 
     setAccounts(nextAccounts);
     setUser(signedInUser);
@@ -94,36 +122,35 @@ export function AuthProvider({ children }) {
 
   const register = ({ fullName, email, password, confirmPassword }) => {
     const cleanName = (fullName || "").trim();
-    const normalized = (email || "").trim().toLowerCase();
+    const rawInput = (email || "").trim();
+    const normalized = rawInput.toLowerCase();
 
     if (cleanName.length < 2) {
-      return { ok: false, error: "Please enter your full name." };
+      return { ok: false, error: "Iltimos, ismingizni kiriting." };
     }
-    if (!normalized || !normalized.includes("@")) {
-      return { ok: false, error: "Please enter a valid email address." };
+    if (!rawInput) {
+      return { ok: false, error: "Iltimos, email yoki foydalanuvchi nomini kiriting." };
     }
-    if (!password || password.length < 6) {
-      return { ok: false, error: "Password must be at least 6 characters." };
+    if (password && confirmPassword && password !== confirmPassword) {
+      return { ok: false, error: "Parollar mos kelmadi." };
     }
-    if (password !== confirmPassword) {
-      return { ok: false, error: "Passwords do not match." };
-    }
-    if (accounts.some((a) => a.email.toLowerCase() === normalized)) {
-      return { ok: false, error: "An account with this email already exists. Please sign in." };
-    }
+
+    const cleanUsername = rawInput.includes("@") ? rawInput.split("@")[0] : rawInput;
+    const safeId = `user_${cleanUsername.toLowerCase().replace(/[^a-z0-9]/g, "_")}`;
 
     const newUser = {
-      id: `user-${Date.now()}`,
+      id: safeId,
       fullName: cleanName,
-      email: normalized,
-      role: "Founding Member",
-      bio: "Designing next-generation workflows powered by ORBYTE AI.",
+      email: rawInput.includes("@") ? normalized : `${normalized}@orbyte.ai`,
+      username: cleanUsername.toLowerCase(),
+      role: "ORBYTE A'zosi",
+      bio: "ORBYTE AI yangi foydalanuvchisi.",
       plan: "Orbyte Pro",
       rememberMe: true,
-      joinedAt: "Joined today",
+      joinedAt: "Bugun ro'yxatdan o'tdi",
     };
 
-    const nextAccounts = [...accounts, { ...newUser, password }];
+    const nextAccounts = [...accounts.filter((a) => a.id !== safeId), { ...newUser, password: password || "password123" }];
     setAccounts(nextAccounts);
     setUser(newUser);
     setIsAuthenticated(true);
@@ -133,7 +160,8 @@ export function AuthProvider({ children }) {
 
   const logout = () => {
     setIsAuthenticated(false);
-    persist(user, false, accounts);
+    setUser(null);
+    persist(null, false, accounts);
   };
 
   const updateProfile = (updates) => {

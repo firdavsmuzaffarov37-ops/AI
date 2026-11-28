@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
@@ -44,6 +44,12 @@ export default function RootNavigator() {
       setActiveRoute(routeName);
     }
   };
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      navigateTo("Login");
+    }
+  }, [isAuthenticated]);
 
   const navTheme = {
     ...DefaultTheme,

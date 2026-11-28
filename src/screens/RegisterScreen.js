@@ -53,7 +53,7 @@ export default function RegisterScreen({ navigation }) {
       setError(res.error);
       return;
     }
-    showToast(`Welcome to ORBYTE AI, ${res.user.fullName}!`, "success");
+    showToast(`Xush kelibsiz, ${res.user.fullName}!`, "success");
     navigation.navigate("Dashboard");
   };
 

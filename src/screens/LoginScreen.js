@@ -33,7 +33,7 @@ export default function LoginScreen({ navigation }) {
   const { login } = useAuth();
   const { showToast } = useAppData();
 
-  const [email, setEmail] = useState("alex@orbyte.ai");
+  const [email, setEmail] = useState("firdavs");
   const [password, setPassword] = useState("password123");
   const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
@@ -50,7 +50,7 @@ export default function LoginScreen({ navigation }) {
       setError(res.error);
       return;
     }
-    showToast(`Welcome back, ${res.user.fullName}!`, "success");
+    showToast(`Xush kelibsiz, ${res.user.fullName}!`, "success");
     navigation.navigate("Dashboard");
   };
 
@@ -99,8 +99,52 @@ export default function LoginScreen({ navigation }) {
               </View>
             )}
 
-            {/* Email Input */}
-            <Text style={[styles.label, { color: theme.textSecondary }]}>Email Address</Text>
+            {/* Quick Demo Switcher Pills */}
+            <View style={{ marginBottom: 14 }}>
+              <Text style={[styles.label, { color: theme.textMuted, fontSize: 11, marginBottom: 6 }]}>
+                TEZKOR HISOBNI TANLASH:
+              </Text>
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                {[
+                  { name: "Firdavs", val: "firdavs" },
+                  { name: "Ali", val: "ali" },
+                ].map((item) => {
+                  const active = email.toLowerCase() === item.val;
+                  return (
+                    <Pressable
+                      key={item.val}
+                      onPress={() => {
+                        setEmail(item.val);
+                        setPassword("password123");
+                      }}
+                      style={{
+                        paddingHorizontal: 14,
+                        paddingVertical: 6,
+                        borderRadius: 12,
+                        backgroundColor: active
+                          ? "rgba(124, 58, 237, 0.35)"
+                          : theme.chipBg,
+                        borderColor: active ? "#A78BFA" : theme.glassBorder,
+                        borderWidth: 1,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color: active ? "#FFFFFF" : theme.textSecondary,
+                          fontSize: 12,
+                          fontWeight: "700",
+                        }}
+                      >
+                        👤 {item.name}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Email or Username Input */}
+            <Text style={[styles.label, { color: theme.textSecondary }]}>Email yoki Foydalanuvchi nomi</Text>
             <View
               style={[
                 styles.inputWrap,
@@ -111,16 +155,15 @@ export default function LoginScreen({ navigation }) {
               <TextInput
                 value={email}
                 onChangeText={setEmail}
-                placeholder="you@company.com"
+                placeholder="firdavs, ali yoki sizning email"
                 placeholderTextColor={theme.textMuted}
-                keyboardType="email-address"
                 autoCapitalize="none"
                 style={[styles.input, { color: theme.text }]}
               />
             </View>
 
             {/* Password Input */}
-            <Text style={[styles.label, { color: theme.textSecondary }]}>Password</Text>
+            <Text style={[styles.label, { color: theme.textSecondary }]}>Parol</Text>
             <View
               style={[
                 styles.inputWrap,
@@ -131,7 +174,7 @@ export default function LoginScreen({ navigation }) {
               <TextInput
                 value={password}
                 onChangeText={setPassword}
-                placeholder="Enter your password"
+                placeholder="Parolingizni kiriting"
                 placeholderTextColor={theme.textMuted}
                 secureTextEntry={!showPassword}
                 style={[styles.input, { color: theme.text }]}

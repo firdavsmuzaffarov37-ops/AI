@@ -7,8 +7,9 @@ import {
   INITIAL_RESEARCH_REPORTS,
 } from "../data/sampleData";
 import { generateChatReply, generateChatReplyAsync, getCurrentTimestamp } from "../data/aiEngine";
+import { useAuth } from "./AuthContext";
 
-const DATA_STORAGE_KEY = "@orbyte_ai_workspace_v1";
+const getUserStorageKey = (userId) => `@orbyte_ai_workspace_${userId || "guest"}_v2`;
 
 const DEFAULT_AI_SETTINGS = {
   model: "Orbyte Nova 4.0",
@@ -22,58 +23,131 @@ const DEFAULT_AI_SETTINGS = {
   notifications: true,
 };
 
+function buildFreshUserWorkspace(userName = "", currentLang = "uz") {
+  const convId = `conv-${Date.now()}`;
+  const displayName = userName ? userName.split(" ")[0] : "";
+  const welcomeText =
+    currentLang === "uz"
+      ? `Assalomu alaykum${displayName ? ", " + displayName : ""}! Men **ORBYTE AI** shaxsiy intellektual yordamchingizman. Menga xohlagan savolingizni berishingiz mumkin — dasturlash, tahlil, yozuvchilik yoki hisob-kitob bo'yicha yordam beraman.`
+      : currentLang === "ru"
+      ? `Здравствуйте${displayName ? ", " + displayName : ""}! Я **ORBYTE AI**. Задайте мне любой вопрос — от кода и математики до глубокого анализа.`
+      : `Hello${displayName ? " " + displayName : ""}! I'm **ORBYTE AI**, your personal intelligence assistant. How can I help you today?`;
+
+  return {
+    conversations: [
+      {
+        id: convId,
+        title: currentLang === "uz" ? "Yangi suhbat" : currentLang === "ru" ? "Новый чат" : "New Conversation",
+        category: "AI Chat",
+        updatedAt: "Just now",
+        messages: [
+          {
+            id: `msg-welcome-${Date.now()}`,
+            role: "assistant",
+            text: welcomeText,
+            timestamp: getCurrentTimestamp(),
+          },
+        ],
+      },
+    ],
+    notes: [],
+    reports: [],
+    translations: [],
+    writerDrafts: [],
+    aiSettings: DEFAULT_AI_SETTINGS,
+  };
+}
+
 const AppDataContext = createContext(null);
 
 export function AppDataProvider({ children }) {
-  const [conversations, setConversations] = useState(INITIAL_CONVERSATIONS);
-  const [activeConversationId, setActiveConversationId] = useState(INITIAL_CONVERSATIONS[0].id);
+  const { user, isAuthenticated } = useAuth();
+  const activeUserId = isAuthenticated && user?.id ? user.id : null;
+
+  const [conversations, setConversations] = useState([]);
+  const [activeConversationId, setActiveConversationId] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [notes, setNotes] = useState(INITIAL_NOTES);
-  const [reports, setReports] = useState(INITIAL_RESEARCH_REPORTS);
+  const [notes, setNotes] = useState([]);
+  const [reports, setReports] = useState([]);
   const [images, setImages] = useState(GALLERY_ARTWORKS);
-  const [translations, setTranslations] = useState([
-    {
-      id: "tr-1",
-      sourceLang: "en",
-      targetLang: "ja",
-      sourceText: "Hello, how can I help you today?",
-      translatedText: "こんにちは、今日はどのようなご用件でしょうか？",
-      timestamp: "Today, 13:45",
-    },
-  ]);
+  const [translations, setTranslations] = useState([]);
   const [writerDrafts, setWriterDrafts] = useState([]);
   const [aiSettings, setAiSettings] = useState(DEFAULT_AI_SETTINGS);
   const [isTyping, setIsTyping] = useState(false);
   const [toast, setToast] = useState(null);
   const toastTimeout = useRef(null);
+  const [loadedUserId, setLoadedUserId] = useState(null);
 
+  // Load user-specific workspace data whenever activeUserId changes
   useEffect(() => {
-    AsyncStorage.getItem(DATA_STORAGE_KEY)
+    if (!activeUserId) {
+      // User logged out: clear in-memory state so no previous user's private data is visible
+      setConversations([]);
+      setActiveConversationId(null);
+      setNotes([]);
+      setReports([]);
+      setTranslations([]);
+      setWriterDrafts([]);
+      setLoadedUserId(null);
+      return;
+    }
+
+    const storageKey = getUserStorageKey(activeUserId);
+    let cancelled = false;
+
+    AsyncStorage.getItem(storageKey)
       .then((raw) => {
-        if (!raw) return;
-        const parsed = JSON.parse(raw);
-        if (parsed.conversations?.length) {
-          setConversations(parsed.conversations);
-          setActiveConversationId(parsed.conversations[0].id);
+        if (cancelled) return;
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const loadedConvs = parsed.conversations?.length ? parsed.conversations : [];
+          setConversations(loadedConvs);
+          setActiveConversationId(loadedConvs[0]?.id || null);
+          setNotes(parsed.notes || []);
+          setReports(parsed.reports || []);
+          setTranslations(parsed.translations || []);
+          setWriterDrafts(parsed.writerDrafts || []);
+          if (parsed.aiSettings) setAiSettings({ ...DEFAULT_AI_SETTINGS, ...parsed.aiSettings });
+        } else {
+          // Brand new user or first login (e.g. Ali logging in independently from Firdavs)
+          const fresh = buildFreshUserWorkspace(user?.fullName || user?.username, "uz");
+          setConversations(fresh.conversations);
+          setActiveConversationId(fresh.conversations[0].id);
+          setNotes(fresh.notes);
+          setReports(fresh.reports);
+          setTranslations(fresh.translations);
+          setWriterDrafts(fresh.writerDrafts);
+          setAiSettings(fresh.aiSettings);
         }
-        if (parsed.notes?.length) setNotes(parsed.notes);
-        if (parsed.reports?.length) setReports(parsed.reports);
-        if (parsed.translations?.length) setTranslations(parsed.translations);
-        if (parsed.aiSettings) setAiSettings({ ...DEFAULT_AI_SETTINGS, ...parsed.aiSettings });
+        setLoadedUserId(activeUserId);
       })
-      .catch(() => {});
-  }, []);
+      .catch(() => {
+        if (cancelled) return;
+        const fresh = buildFreshUserWorkspace(user?.fullName || user?.username, "uz");
+        setConversations(fresh.conversations);
+        setActiveConversationId(fresh.conversations[0].id);
+        setLoadedUserId(activeUserId);
+      });
 
+    return () => {
+      cancelled = true;
+    };
+  }, [activeUserId]);
+
+  // Save workspace data isolated strictly per user
   useEffect(() => {
+    if (!activeUserId || loadedUserId !== activeUserId) return;
+    const storageKey = getUserStorageKey(activeUserId);
     const payload = {
       conversations,
       notes,
       reports,
       translations,
+      writerDrafts,
       aiSettings,
     };
-    AsyncStorage.setItem(DATA_STORAGE_KEY, JSON.stringify(payload)).catch(() => {});
-  }, [conversations, notes, reports, translations, aiSettings]);
+    AsyncStorage.setItem(storageKey, JSON.stringify(payload)).catch(() => {});
+  }, [activeUserId, loadedUserId, conversations, notes, reports, translations, writerDrafts, aiSettings]);
 
   const showToast = useCallback((message, type = "info") => {
     if (toastTimeout.current) clearTimeout(toastTimeout.current);
@@ -335,9 +409,9 @@ export function AppDataProvider({ children }) {
     if (!q) return conversations;
     return conversations.filter(
       (c) =>
-        c.title.toLowerCase().includes(q) ||
-        c.category.toLowerCase().includes(q) ||
-        c.messages.some((m) => m.text.toLowerCase().includes(q))
+        (c.title || "").toLowerCase().includes(q) ||
+        (c.category || "").toLowerCase().includes(q) ||
+        (c.messages || []).some((m) => (m.text || "").toLowerCase().includes(q))
     );
   }, [conversations, searchQuery]);
 
