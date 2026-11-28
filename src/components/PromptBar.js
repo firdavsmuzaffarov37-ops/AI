@@ -24,6 +24,7 @@ import {
 } from "lucide-react-native";
 import { useTheme } from "../context/ThemeContext";
 import { useAppData } from "../context/AppDataContext";
+import { useLanguage } from "../context/LanguageContext";
 
 const SAMPLE_VOICE_PHRASES = [
   "Create a product launch strategy for our futuristic AI assistant app",
@@ -32,27 +33,31 @@ const SAMPLE_VOICE_PHRASES = [
   "Draft a visionary welcome message for our founding members",
 ];
 
-const QUICK_MODES = [
-  { id: "notes", label: "AI Note", icon: NotebookPen, route: "Notes" },
-  { id: "research", label: "Deep Research", icon: Search, route: "DeepResearch" },
-  { id: "image", label: "Make an image", icon: ImageIcon, route: "ImageGenerator" },
-];
-
 export default function PromptBar({
   value,
   onChangeText,
   onSubmit,
   onSelectMode,
-  placeholder = "Speak or type your idea to begin...",
+  placeholder = null,
   showQuickModes = true,
   activeMode = null,
 }) {
   const { theme, isDark } = useTheme();
   const { showToast } = useAppData();
+  const { t, language } = useLanguage();
   const [isListening, setIsListening] = useState(false);
   const [attachedFile, setAttachedFile] = useState(null);
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const recognitionRef = useRef(null);
+
+  const displayPlaceholder =
+    placeholder || t.promptPlaceholder || "✦ Speak or type your idea to begin...";
+
+  const quickModes = [
+    { id: "notes", label: t.aiNoteChip || "AI Note", icon: NotebookPen, route: "Notes" },
+    { id: "research", label: t.deepResearchChip || "Deep Research", icon: Search, route: "DeepResearch" },
+    { id: "image", label: t.makeImageChip || "Make an image", icon: ImageIcon, route: "ImageGenerator" },
+  ];
 
   useEffect(() => {
     if (!isListening) {
@@ -94,7 +99,7 @@ export default function PromptBar({
       if (SpeechRecognition) {
         try {
           const recognition = new SpeechRecognition();
-          recognition.lang = "en-US";
+          recognition.lang = language === "uz" ? "uz-UZ" : language === "ru" ? "ru-RU" : "en-US";
           recognition.interimResults = true;
           recognition.onstart = () => {
             setIsListening(true);
@@ -202,7 +207,7 @@ export default function PromptBar({
         <TextInput
           value={value}
           onChangeText={onChangeText}
-          placeholder={isListening ? "Listening... speak naturally" : placeholder}
+          placeholder={isListening ? "Listening... speak naturally" : displayPlaceholder}
           placeholderTextColor={theme.textMuted}
           style={[styles.input, { color: theme.text }]}
           returnKeyType="send"
@@ -260,7 +265,7 @@ export default function PromptBar({
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.chipsRow}
         >
-          {QUICK_MODES.map((item) => {
+          {quickModes.map((item) => {
             const Icon = item.icon;
             const isSelected = activeMode === item.id;
             return (

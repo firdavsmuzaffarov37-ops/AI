@@ -93,8 +93,8 @@ export default function DashboardScreen({ navigation }) {
       return;
     }
 
-    const convId = createConversation(clean);
-    sendMessage(clean, convId);
+    const convId = createConversation(clean, currentLang);
+    sendMessage(clean, convId, currentLang);
     navigation.navigate("Chat");
   };
 

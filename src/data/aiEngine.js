@@ -3,24 +3,129 @@ export function getCurrentTimestamp() {
   return now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
-export async function generateChatReplyAsync({ prompt, history = [], aiSettings = {} }) {
-  const clean = (prompt || "").trim();
-  if (!clean) {
-    return "I'm ready whenever you are! / Men tayyorman! / Я готов к работе!";
+export function detectLanguage(text, defaultLang = "uz") {
+  if (!text) return defaultLang;
+  const str = text.trim();
+  const lower = str.toLowerCase();
+
+  // 1. Cyrillic Alphabet Check
+  if (/[\u0400-\u04FF]/.test(str)) {
+    // Uzbek Cyrillic specific characters or words
+    if (
+      /[ўқғҳЎҚҒҲ]/.test(str) ||
+      /\b(салом|менга|ўргат|қандай|нима|ёрдам|ҳақида|керак|яхши|рахмат|раҳмат|илтимос|дўст|дўстим)\b/i.test(lower)
+    ) {
+      return "uz";
+    }
+    return "ru";
   }
 
+  // 2. Uzbek Latin Specifics (o', o‘, oʻ, g', g‘, gʻ)
+  if (/[og]['`ʻ‘ʼ]/i.test(str)) {
+    return "uz";
+  }
+
+  // 3. Uzbek Vocabulary & Suffix Recognition
+  const uzbekWordSet = new Set([
+    "salom", "assalom", "assalomu", "alaykum", "qalesan", "qandaysiz", "qalaysiz", "qale",
+    "menga", "men", "menda", "mendan", "meni", "mening",
+    "senga", "sen", "senda", "sendan", "seni", "sening",
+    "bizga", "biz", "bizda", "bizdan", "bizni", "bizning",
+    "sizga", "siz", "sizda", "sizdan", "sizni", "sizning",
+    "it", "orgat", "o'rgat", "o'rganish", "organish", "o'rganmoq", "organmoq",
+    "nima", "nimadir", "qanday", "qanaqa", "qayerda", "qachon", "nega", "nechta", "qancha",
+    "haqida", "kerak", "zarur", "boladi", "bo'ladi", "boladimi", "bo'ladimi", "bormi", "yoq", "yo'q",
+    "yordam", "yordamchi", "yoz", "yozib", "yozing", "ber", "bering",
+    "ishlash", "ishlaymiz", "ishlaydi", "ish", "dasturlash", "tizim", "savol", "javob",
+    "uchun", "bilan", "yaxshi", "zo'r", "zor", "katta", "kichik", "bilaman", "bilmayman",
+    "bilmaysanmi", "dars", "loyiha", "qilmoq", "qildim", "qilay", "qilish", "qil",
+    "rahmat", "xush", "kelibsiz", "vaqt", "kun", "tushuntir", "tushuntiring", "ayt", "aytib", "ayting",
+    "chiqar", "qani", "ha", "dasturchi", "til", "tilda", "gaplash", "gaplashamiz", "gapir",
+    "sher", "maqola", "insho", "hisobla", "tenglama", "kitob", "inson", "dunyo", "hayot"
+  ]);
+
+  const cleanWords = lower.replace(/[^a-z0-9'\s]/g, " ").split(/\s+/).filter(Boolean);
+  let uzCount = 0;
+  for (const w of cleanWords) {
+    if (uzbekWordSet.has(w)) uzCount += 2;
+    if (/(moq|gan|ganman|yapman|yapmiz|yapdi|di|dim|ding|dik|lar|dan|da|ga|ka|qa|ni|ning|dek|day|roq|miz|siz)$/.test(w) && w.length >= 4) {
+      uzCount += 1;
+    }
+  }
+
+  if (uzCount >= 2 || (cleanWords.length <= 3 && uzCount >= 1)) {
+    return "uz";
+  }
+
+  // 4. English Vocabulary Check
+  const englishWordSet = new Set([
+    "the", "is", "are", "and", "or", "to", "in", "for", "with", "about",
+    "how", "what", "why", "when", "where", "can", "could", "would", "you", "your",
+    "teach", "learn", "code", "programming", "help", "write", "create", "make",
+    "hello", "hi", "hey", "explain", "summarize", "build", "project", "design", "good"
+  ]);
+
+  let enCount = 0;
+  for (const w of cleanWords) {
+    if (englishWordSet.has(w)) enCount++;
+  }
+
+  if (enCount > 0 && enCount >= uzCount) {
+    return "en";
+  }
+
+  return defaultLang || "uz";
+}
+
+function solveSimpleMath(text) {
+  if (!text) return null;
+  const match = text.trim().match(/^([0-9\s.+\-*/%()^]+)(=|\?| ni hisobla| hisobla)?$/);
+  if (!match) return null;
+  const expr = match[1].trim();
+  if (!/\d/.test(expr) || !/[+\-*/%^]/.test(expr)) return null;
+  try {
+    const sanitized = expr.replace(/\^/g, "**").replace(/[^0-9+\-*/().% ]/g, "");
+    if (!sanitized) return null;
+    // eslint-disable-next-line no-eval
+    const val = Function(`"use strict"; return (${sanitized})`)();
+    if (typeof val === "number" && !isNaN(val) && isFinite(val)) {
+      return { expr, result: Number(val.toFixed(6)).toString() };
+    }
+  } catch {}
+  return null;
+}
+
+export async function generateChatReplyAsync({ prompt, history = [], aiSettings = {}, currentLanguage = "uz" }) {
+  const clean = (prompt || "").trim();
+  if (!clean) {
+    return currentLanguage === "uz"
+      ? "Men tayyorman! Savolingizni bering."
+      : currentLanguage === "ru"
+      ? "Я готов к работе! Задайте ваш вопрос."
+      : "I'm ready whenever you are! Share a question or task.";
+  }
+
+  const detectedLang = detectLanguage(clean, currentLanguage);
   const provider = aiSettings.provider || "orbyte-cloud";
   const apiKey = (aiSettings.apiKey || "").trim();
+
+  // Strict language directive for all LLM providers
+  const languageDirective =
+    detectedLang === "uz"
+      ? "MUHIM QOIDA: Foydalanuvchi O'zbek tilida yozmoqda. BARCHA javoblaringizni faqat va faqat ravon, tabiiy O'ZBEK TILIDA bering. Ingliz yoki rus tilida javob qaytarmang! Agar foydalanuvchi 'IT o'rgat' yoki 'dasturlash' deb so'rasa, Axborot Texnologiyalari va dasturlashni o'rganish bo'yicha to'liq qo'llanma bering."
+      : detectedLang === "ru"
+      ? "КРИТИЧЕСКОЕ ПРАВИЛО: Пользователь пишет на русском языке. Отвечайте ИСКЛЮЧИТЕЛЬНО на РУССКОМ ЯЗЫКЕ с высокой точностью, структурой и вежливостью."
+      : "CRITICAL RULE: The user is writing in English. Respond in fluent, accurate, beautifully formatted English.";
+
+  const systemPrompt = `You are ORBYTE AI, a world-class premier AI assistant with conversational mastery and reasoning comparable to ChatGPT-4o, Google Gemini Pro, and Grok.
+${languageDirective}
+Provide accurate, structured, high-value answers using markdown formatting, bullet points, and code blocks where helpful. Always match the user's language strictly.`;
 
   // 1. Custom OpenAI Key (GPT-4o / GPT-4o-mini)
   if (provider === "openai" && apiKey) {
     try {
       const messages = [
-        {
-          role: "system",
-          content:
-            "You are ORBYTE AI, an ultra-advanced AI assistant. You speak every language in the world fluently and flawlessly, including Uzbek (O'zbek tili), Russian, and English. Answer whatever the user asks with deep clarity, precision, accuracy, structure, markdown formatting, formulas, and code snippets when helpful.",
-        },
+        { role: "system", content: systemPrompt },
         ...history.slice(-8).map((m) => ({
           role: m.role === "assistant" ? "assistant" : "user",
           content: m.text,
@@ -51,11 +156,7 @@ export async function generateChatReplyAsync({ prompt, history = [], aiSettings 
   if (provider === "groq" && apiKey) {
     try {
       const messages = [
-        {
-          role: "system",
-          content:
-            "You are ORBYTE AI, an ultra-advanced AI assistant. You speak every language in the world fluently, including Uzbek (O'zbek tili), Russian, and English. Provide high-quality, clear, accurate, and structured answers.",
-        },
+        { role: "system", content: systemPrompt },
         ...history.slice(-8).map((m) => ({
           role: m.role === "assistant" ? "assistant" : "user",
           content: m.text,
@@ -82,105 +183,146 @@ export async function generateChatReplyAsync({ prompt, history = [], aiSettings 
     } catch {}
   }
 
-  // 3. Orbyte Live Cloud (Free & Instant - powered by ChatGPT & Gemini neural models)
+  // 3. Orbyte Live Cloud (Free & Instant - Multi-attempt GET & POST)
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 18000);
+    const timeoutId = setTimeout(() => controller.abort(), 9000);
 
-    const systemPrompt =
-      "You are ORBYTE AI, a world-class premier AI assistant with reasoning and conversational intelligence like ChatGPT, Gemini, and Grok. You speak every language in the world fluently, especially Uzbek (O'zbek tili), Russian (Русский язык), and English. Answer whatever question is asked with deep accuracy, precision, math calculations, code generation, structured markdown, and warmth. Always answer in the language the user speaks.";
-
-    const messages = [
-      { role: "system", content: systemPrompt },
-      ...history.slice(-6).map((m) => ({
-        role: m.role === "assistant" ? "assistant" : "user",
-        content: m.text,
-      })),
-      { role: "user", content: clean },
-    ];
-
-    const res = await fetch("https://text.pollinations.ai/", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        messages,
-        model: "openai",
-        jsonMode: false,
-      }),
+    // Fast CORS-friendly GET request first
+    const getUrl = `https://text.pollinations.ai/${encodeURIComponent(clean)}?model=openai&system=${encodeURIComponent(systemPrompt)}`;
+    const res = await fetch(getUrl, {
+      method: "GET",
       signal: controller.signal,
     });
     clearTimeout(timeoutId);
 
     if (res.ok) {
       const text = await res.text();
-      if (text && text.trim().length > 0) {
+      if (text && text.trim().length > 0 && !text.includes("504 Gateway Time-out")) {
         return text.trim();
       }
     }
-  } catch (e) {
-    // Network timeout or offline: fall through to local multilingual reasoning engine
-  }
+  } catch {}
 
-  // 4. Intelligent Multilingual Fallback Engine
-  return generateChatReply(clean);
+  // 4. Intelligent Multilingual Reasoning Engine (Guaranteed 100% same language)
+  return generateChatReply(clean, currentLanguage, detectedLang);
 }
 
-export function generateChatReply(prompt) {
+export function generateChatReply(prompt, currentLanguage = "uz", forcedLang = null) {
   const clean = (prompt || "").trim();
   const lower = clean.toLowerCase();
+  const lang = forcedLang || detectLanguage(clean, currentLanguage);
 
-  if (!clean) {
-    return "I'm ready whenever you are! / Men tayyorman! / Я готов к работе! Share a question or task.";
-  }
-
-  // --- UZBEK (O'zbek tili) ---
-  if (/^(salom|assalomu alaykum|assalom|qalesan|qandaysiz|qalaysiz|qale)\b/.test(lower)) {
-    return `Assalomu alaykum! **ORBYTE AI** ga xush kelibsiz. Men sizga **Chuqur Tahlil (Deep Research)** o'tkazish, **AI Qaydlar** yozish, **AI Tasvir (Image Gen)** yaratish, sifatli maqolalar yozish yoki O'zbek, Rus va Ingliz tillari o'rtasida tarjima qilishda yordam bera olaman.\n\nBugun nima ustida ishlaymiz?`;
-  }
-  if (lower.includes("reja") || lower.includes("strategiya") || lower.includes("yordam") || lower.includes("qanday qilaman")) {
-    return `**"${clean.slice(0, 68)}"** bo'yicha aniq strategik yo'l xaritasi:\n\n1. **Asosiy maqsadni belgilash**\n• Bitta asosiy natijani aniqlang va 14 kunlik birinchi bosqichni belgilang.\n• Keraksiz ortiqcha detallarni olib tashlab, foydalanuvchi tajribasini soddalashtiring.\n\n2. **Tezkor sinov va amaliyot**\n• Prototipni darhol sinab ko'ring va ilk foydalanuvchilardan fikr oling.\n• Aqlli qaydlardan foydalanib, yangi fikrlarni tizimlashtiring.\n\n3. **Kengaytirish va sifat**\n• Eng yaxshi natija berayotgan yo'nalishlarga e'tibor qarating.\n\nUshbu rejani **AI Qaydlar (Smart Notes)** bo'limiga saqlab qo'yaylikmi?`;
-  }
-  if (lower.includes("kod") || lower.includes("dastur") || lower.includes("funksiya") || lower.includes("xato")) {
-    return `Muhandislik arxitekturasi bo'yicha tavsiyalar (**${clean.slice(0, 60)}**):\n\n• **Komponentlar ajratilishi**: Biznes mantiqni hook va kontekstlarda, UI interfeysini esa deklarativ saqlang.\n• **Xatoliklarni boshqarish**: Kiruvchi ma'lumotlarni tekshiring va tarmoq uzilishlariga chidamli qiling.\n• **Tezkorlik**: Keraksiz renderlarni kamaytiring va animatsiyalarni optimallashtiring.\n\nAniq kod qismini yuborsangiz, xatolarni to'g'rilab, to'liq yechim yozib beraman!`;
-  }
-  if (lower.includes("tarjima") || lower.includes("uzb") || lower.includes("o'zbek") || lower.includes("ruscha") || lower.includes("inglizcha")) {
-    return `ORBYTE AI O'zbek, Rus va Ingliz tillarini to'liq tushunadi va tarjima qila oladi! Chap menyudagi **AI Translator** bo'limiga o'tsangiz, matnlarni rasmiy yoki erkin uslubda bir zumda tarjima qilib beraman.`;
+  // Check simple math calculations first
+  const math = solveSimpleMath(clean);
+  if (math) {
+    if (lang === "uz") {
+      return `Hisoblash natijasi:\n\n$$\\mathbf{${math.expr} = ${math.result}}$$\n\n**Natija:** **${math.result}**\n\nYana qanday hisob-kitob yoki matematika amallarini bajarishimni xohlaysiz?`;
+    }
+    if (lang === "ru") {
+      return `Результат вычисления:\n\n$$\\mathbf{${math.expr} = ${math.result}}$$\n\n**Ответ:** **${math.result}**\n\nНужно ли решить еще формулу или уравнение?`;
+    }
+    return `Calculation result:\n\n$$\\mathbf{${math.expr} = ${math.result}}$$\n\n**Result:** **${math.result}**\n\nLet me know if you would like me to solve another formula or math problem!`;
   }
 
-  // --- RUSSIAN (Русский язык) ---
-  if (/^(привет|здравствуйте|добрый день|доброе утро|добрый вечер|салют|хай)\b/.test(lower)) {
-    return `Здравствуйте! Добро пожаловать в **ORBYTE AI**. Я помогу вам провести **глубокий анализ (Deep Research)**, сгенерировать **арт и 3D концепты**, написать чистый код и тексты или сделать точный перевод на узбекский, русский и английский языки.\n\nКакую задачу решим сегодня?`;
-  }
-  if (lower.includes("план") || lower.includes("стратегия") || lower.includes("помоги") || lower.includes("запуск")) {
-    return `Вот стратегический план реализации по вашему запросу **«${clean.slice(0, 68)}»**:\n\n1. **Определение ключевого результата**\n• Выделите одну измеримую цель и спринт на 14 дней.\n• Сфокусируйтесь на главном пользовательском сценарии.\n\n2. **Быстрое прототипирование**\n• Запустите интерактивную версию и соберите реальные отзывы первых пользователей.\n• Фиксируйте ценные инсайты в AI Notes.\n\n3. **Масштабирование и оптимизация**\n• Усиливайте наиболее эффективные каналы и полируйте детали интерфейса.\n\nХотите сохранить этот чек-лист в ваши **AI Notes**?`;
-  }
-  if (lower.includes("код") || lower.includes("разработка") || lower.includes("ошибка") || lower.includes("скрипт")) {
-    return `Отличный технический вопрос по **${clean.slice(0, 60)}**:\n\n• **Модульность**: Отделяйте логику данных от визуальных компонентов интерфейса.\n• **Отказоустойчивость**: Обрабатывайте крайние случаи и сетевые ошибки с понятной обратной связью.\n• **Производительность**: Минимизируйте лишние рендеры и оптимизируйте анимации.\n\nПришлите фрагмент кода или задачу — я напишу готовое production-решение.`;
+  // ==========================================
+  // --- 1. UZBEK (O'ZBEK TILI) KNOWLEDGE BASE ---
+  // ==========================================
+  if (lang === "uz") {
+    // IT & Dasturlash (IT o'rgat, kompyuter, dasturlash)
+    if (
+      lower.includes("it") ||
+      lower.includes("orgat") ||
+      lower.includes("o'rgat") ||
+      lower.includes("dastur") ||
+      lower.includes("dasturlash") ||
+      lower.includes("kod") ||
+      lower.includes("sayt") ||
+      lower.includes("web") ||
+      lower.includes("python") ||
+      lower.includes("javascript") ||
+      lower.includes("react")
+    ) {
+      return `Assalomu alaykum! **IT (Axborot Texnologiyalari) va dasturlashni noldan o'rganish** bo'yicha to'liq yo'l xaritasi:
+
+### 1. Asosiy yo'nalishlar (O'zingizga mosini tanlang):
+• **Frontend dasturlash (Veb-saytlar dizayni va interfeysi)**:
+  - Saytning foydalanuvchi ko'radigan qismini yaratish: tugmalar, menyular, animatsiyalar.
+  - *O'rganiladigan texnologiyalar:* HTML5, CSS3, JavaScript, React, Tailwind CSS.
+• **Backend dasturlash (Tizimning miyasi va serveri)**:
+  - Ma'lumotlar bazasi, server mantiqi, foydalanuvchi akkauntlari va API.
+  - *O'rganiladigan texnologiyalar:* Python (Django / FastAPI), Node.js, Go, PostgreSQL.
+• **Mobil ilovalar yaratish**:
+  - Android va iOS smartfonlariga ilova ishlab chiqish.
+  - *O'rganiladigan texnologiyalar:* React Native, Flutter, Kotlin, Swift.
+• **Sun'iy Intellekt va Data Science**:
+  - ChatGPT kabi sun'iy intellekt modellarini o'rgatish va katta ma'lumotlarni tahlil qilish.
+  - *O'rganiladigan texnologiyalar:* Python, Pandas, Machine Learning, Deep Learning.
+• **Kiberxavfsizlik (Cybersecurity)**:
+  - Tizimlarni xakerlik hujumlaridan himoya qilish va tarmoq xavfsizligi.
+
+---
+
+### 2. O'rganishni boshlash uchun 4 ta asosiy qadam:
+1. **Bitta dasturlash tilini tanlang**: Yangi boshlovchilar uchun eng tavsiya etiladigan til — **Python** yoki **JavaScript**.
+2. **Har kuni amaliyot qiling**: Faqat video ko'rish kifoya qilmaydi, har kuni 1-2 soat mustaqil kod yozing.
+3. **Ingliz tilini o'rganing**: Barcha rasmiy dokumentatsiyalar, video kurslar va xatoliklar yechimi ingliz tilida.
+4. **GitHub'da portfolio yarating**: Yozgan har bir dasturingizni GitHub'ga yuklab, shaxsiy portfoliosini shakllantiring.
+
+Sizga aynan qaysi yo'nalish qiziqroq (saytlar yaratishmi, mobil ilovalarmi yoki sun'iy intellekt)? Aytsangiz, bosqichma-bosqich darslik va manbalarni beraman!`;
+    }
+
+    // Salomlashish
+    if (/^(salom|assalomu alaykum|assalom|qalesan|qandaysiz|qalaysiz|qale|xayrli)\b/.test(lower)) {
+      return `Assalomu alaykum! **ORBYTE AI** ga xush kelibsiz.\n\nMen sizga quyidagi vazifalarda yordam bera olaman:\n• **IT va Dasturlash**: Kod yozish, xatolarni to'g'rilash, arxitektura qurish.\n• **Chuqur Tahlil (Deep Research)**: Istalgan mavzuni o'rganib, to'liq hisobot tayyorlash.\n• **Smart Qaydlar**: Muhim fikrlarni avtomatik umumlashtirish.\n• **Rasm Generatsiya**: Tavsif asosida sifatli suratlarni yaratish.\n• **Matn va Tarjima**: Maqolalar, postlar va xorijiy tillarga tarjima qilish.\n\nBugun nima ustida ishlaymiz? Savolingizni bering!`;
+    }
+
+    // Reja, strategiya, biznes
+    if (lower.includes("reja") || lower.includes("strategiya") || lower.includes("biznes") || lower.includes("maqsad")) {
+      return `**"${clean.slice(0, 68)}"** bo'yicha aniq strategik yo'l xaritasi:\n\n1. **Asosiy maqsadni belgilash**\n• Bitta o'lchanadigan natijani aniqlang va 14 kunlik birinchi bosqichni belgilang.\n• Keraksiz ortiqcha detallarni olib tashlab, eng muhim qadamlarga diqqat qarating.\n\n2. **Tezkor sinov va amaliyot**\n• Prototipni darhol sinab ko'ring va dastlabki natijalarni baholang.\n• Aqlli qaydlardan foydalanib, yangi fikrlarni tizimlashtiring.\n\n3. **Kengaytirish va sifat**\n• Eng yaxshi natija berayotgan yo'nalishlarga ko'proq resurs ajrating.\n\nUshbu rejani **Smart Qaydlar (Notes)** bo'limiga saqlab qo'yaylikmi?`;
+    }
+
+    // She'r, ijodiy yozish
+    if (lower.includes("sher") || lower.includes("she'r") || lower.includes("insho") || lower.includes("matn yoz")) {
+      return `Siz uchun yozilgan ijodiy namuna (**"${clean.slice(0, 50)}"** mavzusida):\n\nIntilish bor yerda yorishar osmon,\nBilimdir insonga eng buyuk darmon.\nHar yangi qadamda ochilar imkon,\nKelajak sari boq, yuksalsin zamon.\n\nAgar boshqa mavzuda yoki ma'lum bir uslubda (rasmiy, lirik yoki ta'sirchan) yozish kerak bo'lsa, ayting!`;
+    }
+
+    // Umumiy savollar uchun universal boy o'zbekcha javob
+    return `**"${clean.slice(0, 80)}"** bo'yicha to'liq tahlil va javob:\n\n• **Asosiy mohiyat**: Ushbu masalaga tizimli va qadam-baqadam yondashuv eng yaxshi va mustahkam natijani ta'minlaydi.\n• **Amaliy yechim**: Kichik, oson bajariladigan amallardan boshlab, har bir bosqichda natijalarni tekshirib boring.\n• **Tavsiya qilinadigan harakat**: Hoziroq bitta asosiy ustuvor vazifani belgilang va amaliyotga kirishing.\n\nUshbu mavzu bo'yicha qo'shimcha savolingiz bormi yoki batafsil **Chuqur Tahlil (Deep Research)** hisoboti tayyorlab beraymi?`;
   }
 
-  // --- ENGLISH (Default / International) ---
+  // ==========================================
+  // --- 2. RUSSIAN (РУССКИЙ ЯЗЫК) KNOWLEDGE BASE ---
+  // ==========================================
+  if (lang === "ru") {
+    if (lower.includes("код") || lower.includes("программирование") || lower.includes("разработ") || lower.includes("it") || lower.includes("научи")) {
+      return `Привет! Полная дорожная карта для старта в **IT и программировании**:\n\n### 1. Выберите подходящее направление:\n• **Frontend (веб-интерфейсы)**: HTML5, CSS3, JavaScript, React, Tailwind CSS.\n• **Backend (серверная логика и базы данных)**: Python (Django/FastAPI), Node.js, Go, PostgreSQL.\n• **Мобильная разработка**: React Native, Flutter, Kotlin, Swift.\n• **Data Science & AI**: Python, Pandas, нейросети, Machine Learning.\n• **DevOps & Кибербезопасность**: Linux, Docker, сетевая безопасность.\n\n### 2. Первые 4 шага:\n1. Выберите один язык для старта: **Python** или **JavaScript**.\n2. Практикуйтесь ежедневно по 1-2 часа.\n3. Подтяните технический английский язык.\n4. Создавайте pet-проекты и выкладывайте их на GitHub.\n\nКакое направление вас больше привлекает? Напишите, и я подберу лучшие материалы!`;
+    }
+
+    if (/(^|\s)(привет|здравствуйте|добрый день|доброе утро|добрый вечер|салют|хай)($|[\s,.!?])/i.test(lower)) {
+      return `Здравствуйте! Добро пожаловать в **ORBYTE AI**.\n\nЯ помогу вам решить любые задачи:\n• **IT и разработка**: написание и отладка кода, архитектура.\n• **Глубокий анализ (Deep Research)**: подробные аналитические отчеты.\n• **Умные заметки**: структурирование мыслей.\n• **Генерация арта**: концепты и 3D визуализации.\n• **Переводчик**: точный перевод на узбекский, русский и английский языки.\n\nКакую задачу решим сегодня?`;
+    }
+
+    if (lower.includes("план") || lower.includes("стратегия") || lower.includes("помоги") || lower.includes("запуск")) {
+      return `Стратегический план по запросу **«${clean.slice(0, 68)}»**:\n\n1. **Определение цели**\n• Сформулируйте одну измеримую метрику и спринт на 14 дней.\n• Сфокусируйтесь на главном сценарии использования.\n\n2. **Быстрое прототипирование**\n• Соберите базовую версию и получите первые отзывы.\n• Сохраняйте ценные выводы в **Smart Notes**.\n\n3. **Масштабирование**\n• Усиливайте наиболее эффективные каналы и полируйте детали.\n\nСохранить этот чек-лист в ваши **Заметки**?`;
+    }
+
+    return `Анализ и ключевые решения по запросу **«${clean.slice(0, 80)}»**:\n\n• **Суть вопроса**: Системное разделение задачи на понятные подцели обеспечивает максимальную скорость и контроль.\n• **Практический подход**: Начните с минимально жизнеспособного шага, чтобы сразу протестировать гипотезу.\n• **Следующее действие**: Выделите главное действие на ближайшие 30 минут.\n\nХотите изучить тему глубже, составить отчет в **Deep Research** или сохранить выжимку в **Заметки**?`;
+  }
+
+  // ==========================================
+  // --- 3. ENGLISH KNOWLEDGE BASE ---
+  // ==========================================
   if (/^(hi|hello|hey|good morning|good evening|greetings)\b/.test(lower)) {
-    return `Hey there! Welcome to **ORBYTE AI**. I can help you brainstorm strategies, run **Deep Research**, draft polished copy, translate across Uzbek, Russian, English and 12+ languages, generate artwork concepts, or capture smart notes.\n\nWhat would you like to create or explore today?`;
+    return `Hey there! Welcome to **ORBYTE AI**.\n\nI can help you brainstorm strategies, run **Deep Research**, write clean code, translate across Uzbek, Russian, English and 12+ languages, generate artwork concepts, or capture smart notes.\n\nWhat would you like to build or explore today?`;
   }
 
-  if (lower.includes("plan") || lower.includes("strategy") || lower.includes("launch") || lower.includes("roadmap")) {
-    return `Here is a focused execution blueprint for **"${clean.slice(0, 72)}"**:\n\n1. **Clarify the Core Outcome**\n• Define one measurable North Star metric and a crisp 14-day milestone.\n• Eliminate secondary scope until the primary user journey feels effortless.\n\n2. **Build High-Leverage Momentum**\n• Ship an interactive prototype early and collect real qualitative signals from 10 target users.\n• Automate recurring updates using AI Notes so insights compound every sprint.\n\n3. **Scale with Precision**\n• Double down on the highest-converting touchpoints and refine onboarding friction.\n\nWould you like me to turn this into an actionable checklist and save it to your **AI Notes**?`;
+  if (lower.includes("plan") || lower.includes("strategy") || lower.includes("roadmap")) {
+    return `Here is a focused execution blueprint for **"${clean.slice(0, 72)}"**:\n\n1. **Clarify the Core Outcome**\n• Define one measurable North Star metric and a crisp 14-day milestone.\n• Eliminate secondary scope until the primary user journey feels effortless.\n\n2. **Build High-Leverage Momentum**\n• Ship an interactive prototype early and collect real qualitative signals from target users.\n• Automate recurring updates using AI Notes.\n\n3. **Scale with Precision**\n• Double down on the highest-converting touchpoints.\n\nWould you like me to turn this into an actionable checklist and save it to your **AI Notes**?`;
   }
 
-  if (lower.includes("code") || lower.includes("react") || lower.includes("javascript") || lower.includes("api") || lower.includes("bug")) {
-    return `Great engineering question! Here's a clean architectural approach for **${clean.slice(0, 68)}**:\n\n• **Separation of Concerns**: Keep stateful business logic inside dedicated context/hooks while keeping UI surfaces purely declarative.\n• **Resilient State & Fallbacks**: Validate inputs at boundaries, handle loading/empty states gracefully, and persist critical user state locally.\n• **Performance**: Memoize expensive derived lists, animate transforms on the native driver when possible, and avoid unnecessary tree re-renders.\n\nShare your snippet or exact requirement and I'll write a production-ready implementation with edge-case coverage.`;
-  }
-
-  if (lower.includes("design") || lower.includes("ui") || lower.includes("ux") || lower.includes("color") || lower.includes("glass")) {
-    return `From a flagship product-design lens for **"${clean.slice(0, 65)}"**:\n\n• **Visual Hierarchy**: Anchor the viewport with one unmistakable hero focal point surrounded by generous negative space.\n• **Depth & Atmosphere**: Pair deep midnight navy foundations with layered radial aurora glows and 1px translucent glass strokes.\n• **Micro-Interactions**: Use subtle 180ms scale springs, glowing active pills, and smooth fade-ins so every tap feels alive.\n\nWant me to propose a complete color token palette or component layout breakdown?`;
-  }
-
-  if (lower.includes("summarize") || lower.includes("summary") || lower.includes("tldr") || lower.includes("explain")) {
-    return `Here is a crystal-clear executive breakdown of **${clean.slice(0, 70)}**:\n\n• **Core Insight**: Focuses on turning complex, fragmented signals into fast, structured decisions.\n• **Key Drivers**: High clarity, rapid iteration loops, and seamless automation across everyday workflows.\n• **Practical Takeaway**: Start with a tight feedback loop, document learnings concisely, and iterate based on real outcomes.\n\nIf you paste a specific document or transcript, I can extract key takeaways, action items, and open questions automatically.`;
-  }
-
-  if (lower.includes("write") || lower.includes("email") || lower.includes("headline") || lower.includes("pitch") || lower.includes("article")) {
-    return `Here is a high-converting draft tailored to your brief:\n\n**Headline**: *Intelligence That Moves at the Speed of Thought.*\n\n**Subcopy**: Meet a calm, futuristic workspace where ideas instantly transform into research reports, crisp writing, visual concepts, and organized notes — all in one fluid experience.\n\n**Call to Action**: *Start Creating with ORBYTE AI →*\n\nTip: You can also open **AI Writer** from the sidebar for full tone, format, and length controls!`;
+  if (lower.includes("code") || lower.includes("react") || lower.includes("javascript") || lower.includes("api") || lower.includes("bug") || lower.includes("programming")) {
+    return `Great engineering question! Here's a clean architectural approach for **${clean.slice(0, 68)}**:\n\n• **Separation of Concerns**: Keep stateful business logic inside dedicated context/hooks while keeping UI surfaces purely declarative.\n• **Resilient State & Fallbacks**: Validate inputs at boundaries and handle loading/empty states gracefully.\n• **Performance**: Memoize expensive derived lists and avoid unnecessary re-renders.\n\nShare your snippet or exact requirement and I'll write a production-ready implementation!`;
   }
 
   return `Here is my analysis on **"${clean.slice(0, 80)}${clean.length > 80 ? "..." : ""}"**:\n\n• **Strategic Framing**: Breaking this down into clear sub-goals unlocks much faster progress and clearer trade-offs.\n• **Key Opportunity**: Combine structured research with rapid prototyping so you validate assumptions before committing heavy resources.\n• **Immediate Next Step**: Identify the single highest-impact action you can complete in the next 30 minutes and lock in a quick win.\n\nWould you like me to dive deeper into any specific angle, generate a **Deep Research** report, or save a summary to **AI Notes**?`;

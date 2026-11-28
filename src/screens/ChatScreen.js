@@ -26,12 +26,25 @@ import TypingIndicator from "../components/TypingIndicator";
 import PromptBar from "../components/PromptBar";
 import { useTheme } from "../context/ThemeContext";
 import { useAppData } from "../context/AppDataContext";
+import { useLanguage } from "../context/LanguageContext";
 
-const FOLLOW_UPS = [
-  "Summarize key takeaways",
-  "Turn this into an action plan",
-  "Give me 3 creative alternatives",
-];
+const FOLLOW_UPS_BY_LANG = {
+  uz: [
+    "Asosiy xulosalar",
+    "Harakatlar rejasi tuzish",
+    "3 ta kreativ variant",
+  ],
+  ru: [
+    "Главные выводы",
+    "Составить план действий",
+    "3 креативных варианта",
+  ],
+  en: [
+    "Summarize key takeaways",
+    "Turn this into an action plan",
+    "Give me 3 creative alternatives",
+  ],
+};
 
 export default function ChatScreen({ navigation }) {
   const { width } = useWindowDimensions();
@@ -39,6 +52,7 @@ export default function ChatScreen({ navigation }) {
   const isMobile = width < 768;
 
   const { theme, isDark } = useTheme();
+  const { t, language } = useLanguage();
   const {
     filteredConversations,
     activeConversation,
@@ -58,6 +72,8 @@ export default function ChatScreen({ navigation }) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const scrollRef = useRef(null);
 
+  const followUps = FOLLOW_UPS_BY_LANG[language] || FOLLOW_UPS_BY_LANG.uz;
+
   useEffect(() => {
     setTimeout(() => {
       scrollRef.current?.scrollToEnd({ animated: true });
@@ -68,12 +84,12 @@ export default function ChatScreen({ navigation }) {
     const clean = (text || "").trim();
     if (!clean) return;
     setInput("");
-    sendMessage(clean, activeConversation?.id);
+    sendMessage(clean, activeConversation?.id, language);
   };
 
   const handleSaveToNotes = (message) => {
     addNote({
-      title: activeConversation?.title || "Saved AI Insight",
+      title: activeConversation?.title || (language === "uz" ? "AI Xulosa" : "Saved AI Insight"),
       content: message.text.replace(/\*\*/g, ""),
       tag: "Ideas",
       accent: "#6366F1",
@@ -83,10 +99,12 @@ export default function ChatScreen({ navigation }) {
   const renderHistoryList = (closeOnSelect = false) => (
     <View style={styles.historyPanelInner}>
       <View style={styles.historyHeader}>
-        <Text style={[styles.historyTitle, { color: theme.text }]}>Conversations</Text>
+        <Text style={[styles.historyTitle, { color: theme.text }]}>
+          {language === "uz" ? "Suhbatlar" : language === "ru" ? "Диалоги" : "Conversations"}
+        </Text>
         <Pressable
           onPress={() => {
-            createConversation();
+            createConversation(null, language);
             if (closeOnSelect) setHistoryOpen(false);
           }}
           style={[
@@ -108,7 +126,7 @@ export default function ChatScreen({ navigation }) {
         <TextInput
           value={searchQuery}
           onChangeText={setSearchQuery}
-          placeholder="Search conversations..."
+          placeholder={t.searchChats || "Search conversations..."}
           placeholderTextColor={theme.textMuted}
           style={[styles.historySearchInput, { color: theme.text }]}
         />
@@ -229,7 +247,7 @@ export default function ChatScreen({ navigation }) {
               </View>
             </View>
 
-            <Pressable onPress={() => createConversation()}>
+            <Pressable onPress={() => createConversation(null, language)}>
               <LinearGradient
                 colors={theme.primaryGradient}
                 start={{ x: 0, y: 0 }}
@@ -237,7 +255,7 @@ export default function ChatScreen({ navigation }) {
                 style={styles.newBtn}
               >
                 <Plus size={15} color="#FFFFFF" />
-                {!isMobile && <Text style={styles.newBtnText}>New Chat</Text>}
+                {!isMobile && <Text style={styles.newBtnText}>{t.newChat || "New Chat"}</Text>}
               </LinearGradient>
             </Pressable>
           </View>
@@ -270,7 +288,7 @@ export default function ChatScreen({ navigation }) {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.followUps}
             >
-              {FOLLOW_UPS.map((item, idx) => (
+              {followUps.map((item, idx) => (
                 <Pressable
                   key={idx}
                   onPress={() => handleSend(item)}
@@ -291,7 +309,7 @@ export default function ChatScreen({ navigation }) {
               onChangeText={setInput}
               onSubmit={handleSend}
               showQuickModes={false}
-              placeholder="Message ORBYTE AI or tap mic to speak..."
+              placeholder={t.typeMessage || "Message ORBYTE AI or tap mic to speak..."}
             />
           </View>
         </View>

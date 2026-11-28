@@ -83,12 +83,23 @@ export function AppDataProvider({ children }) {
     }, 2800);
   }, []);
 
-  const createConversation = useCallback((initialPrompt = null) => {
+  const createConversation = useCallback((initialPrompt = null, currentLang = "uz") => {
     const id = `conv-${Date.now()}`;
+    const welcomeText =
+      currentLang === "uz"
+        ? "Assalomu alaykum! Men **ORBYTE AI** yordamchingizman. Menga xohlagan savolingizni bering — dasturlash, strategiya, chuqur tahlil, matnlar yozish yoki istalgan mavzuda yordam bera olaman."
+        : currentLang === "ru"
+        ? "Здравствуйте! Я **ORBYTE AI**. Задайте мне любой вопрос — от кода и архитектуры до глубокого анализа, текстов и генерации идей."
+        : "Hello! I'm **ORBYTE AI**. Ask me anything — from strategy and code architecture to deep synthesis, writing, or creative brainstorming.";
+
     const newConv = {
       id,
       title: initialPrompt
         ? initialPrompt.trim().slice(0, 42) + (initialPrompt.trim().length > 42 ? "…" : "")
+        : currentLang === "uz"
+        ? "Yangi suhbat"
+        : currentLang === "ru"
+        ? "Новый чат"
         : "New Conversation",
       category: "AI Chat",
       updatedAt: "Just now",
@@ -96,7 +107,7 @@ export function AppDataProvider({ children }) {
         {
           id: `m-welcome-${Date.now()}`,
           role: "assistant",
-          text: "Hello! I'm **ORBYTE AI**. Ask me anything — from strategy and code architecture to deep synthesis, writing, or creative brainstorming.",
+          text: welcomeText,
           timestamp: getCurrentTimestamp(),
         },
       ],
@@ -107,7 +118,7 @@ export function AppDataProvider({ children }) {
   }, []);
 
   const sendMessage = useCallback(
-    async (text, targetConvId = null) => {
+    async (text, targetConvId = null, currentLang = "uz") => {
       const clean = (text || "").trim();
       if (!clean) return null;
 
@@ -140,7 +151,10 @@ export function AppDataProvider({ children }) {
           prev.map((c) => {
             if (c.id !== convId) return c;
             historyMessages = [...c.messages, userMsg];
-            const isDefaultTitle = c.title === "New Conversation" || c.title === "Yangi suhbat";
+            const isDefaultTitle =
+              c.title === "New Conversation" ||
+              c.title === "Yangi suhbat" ||
+              c.title === "Новый чат";
             return {
               ...c,
               title: isDefaultTitle
@@ -159,6 +173,7 @@ export function AppDataProvider({ children }) {
           prompt: clean,
           history: historyMessages,
           aiSettings,
+          currentLanguage: currentLang,
         });
 
         const aiMsg = {
@@ -176,7 +191,7 @@ export function AppDataProvider({ children }) {
           )
         );
       } catch (err) {
-        const fallback = generateChatReply(clean);
+        const fallback = generateChatReply(clean, currentLang);
         const aiMsg = {
           id: `m-a-${Date.now()}`,
           role: "assistant",
