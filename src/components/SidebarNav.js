@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   Platform,
   Pressable,
@@ -10,7 +10,6 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import {
-  ChevronLeft,
   ChevronRight,
   Image as ImageIcon,
   Languages,
@@ -19,12 +18,14 @@ import {
   MessageSquare,
   Moon,
   NotebookPen,
+  PanelLeftClose,
+  PanelLeftOpen,
   PenTool,
-  Plus,
   Search,
-  Settings,
   Sparkles,
+  SquarePen,
   Sun,
+  Trash2,
   User,
 } from "lucide-react-native";
 import OrbyteLogo from "./OrbyteLogo";
@@ -32,17 +33,6 @@ import { useTheme } from "../context/ThemeContext";
 import { useAuth } from "../context/AuthContext";
 import { useAppData } from "../context/AppDataContext";
 import { useLanguage } from "../context/LanguageContext";
-
-const MENU_ITEMS = [
-  { key: "Dashboard", label: "Dashboard", icon: LayoutGrid },
-  { key: "Notes", label: "Smart Notes", icon: NotebookPen },
-  { key: "Chat", label: "AI Assistant", icon: Sparkles },
-  { key: "DeepResearch", label: "Deep Research", icon: Search },
-  { key: "ImageGenerator", label: "Make an Image", icon: ImageIcon },
-  { key: "Writer", label: "AI Writer", icon: PenTool },
-  { key: "Translator", label: "AI Translator", icon: Languages },
-  { key: "Profile", label: "Profile", icon: User },
-];
 
 export default function SidebarNav({
   activeRoute,
@@ -53,24 +43,27 @@ export default function SidebarNav({
 }) {
   const { theme, isDark, toggleTheme } = useTheme();
   const { user, getInitials, logout } = useAuth();
-  const { currentLang, setLanguage, t, supportedLanguages } = useLanguage();
+  const { currentLang, setLanguage, t, supportedLanguages, language } = useLanguage();
   const {
     filteredConversations,
+    activeConversationId,
     searchQuery,
     setSearchQuery,
     setActiveConversationId,
     createConversation,
+    deleteConversation,
   } = useAppData();
 
+  const [showSearch, setShowSearch] = useState(false);
+
   const menuItems = [
-    { key: "Dashboard", label: t.dashboard, icon: LayoutGrid },
-    { key: "Notes", label: t.smartNotes, icon: NotebookPen },
-    { key: "Chat", label: t.aiAssistant, icon: Sparkles },
-    { key: "DeepResearch", label: t.deepResearch, icon: Search },
-    { key: "ImageGenerator", label: t.imageGen, icon: ImageIcon },
-    { key: "Writer", label: t.aiWriter, icon: PenTool },
-    { key: "Translator", label: t.aiTranslator, icon: Languages },
-    { key: "Profile", label: t.profile, icon: User },
+    { key: "Dashboard", label: t.dashboard || "Dashboard", icon: LayoutGrid },
+    { key: "Chat", label: t.aiAssistant || "AI Assistant", icon: Sparkles },
+    { key: "Notes", label: t.smartNotes || "Smart Notes", icon: NotebookPen },
+    { key: "DeepResearch", label: t.deepResearch || "Deep Research", icon: Search },
+    { key: "ImageGenerator", label: t.imageGen || "Make an Image", icon: ImageIcon },
+    { key: "Writer", label: t.aiWriter || "AI Writer", icon: PenTool },
+    { key: "Translator", label: t.aiTranslator || "AI Translator", icon: Languages },
   ];
 
   const handleOpenConversation = (convId) => {
@@ -79,7 +72,7 @@ export default function SidebarNav({
   };
 
   const handleNewChat = () => {
-    createConversation();
+    createConversation(null, language);
     onNavigate("Chat");
   };
 
@@ -93,7 +86,7 @@ export default function SidebarNav({
       style={[
         styles.sidebar,
         {
-          width: collapsed ? 80 : 264,
+          width: collapsed ? 76 : 268,
           backgroundColor: theme.sidebarBg,
           borderColor: theme.sidebarBorder,
           ...(Platform.OS === "web"
@@ -108,172 +101,234 @@ export default function SidebarNav({
         },
       ]}
     >
-      {/* Header: Logo + Collapse Toggle */}
+      {/* 1. Header: Brand + ChatGPT-style Search & Collapse controls */}
       <View style={[styles.header, collapsed && styles.headerCollapsed]}>
-        <Pressable onPress={() => onNavigate("Dashboard")}>
-          <OrbyteLogo size={30} compact={collapsed} />
+        <Pressable onPress={() => onNavigate("Dashboard")} style={{ flexShrink: 0 }}>
+          <OrbyteLogo size={28} compact={collapsed} />
         </Pressable>
-        {!collapsed && (
+
+        {!collapsed ? (
+          <View style={styles.headerControls}>
+            <Pressable
+              onPress={() => setShowSearch((prev) => !prev)}
+              accessibilityLabel="Search conversations"
+              style={({ pressed }) => [
+                styles.headerActionBtn,
+                {
+                  backgroundColor: showSearch ? "rgba(124, 58, 237, 0.28)" : theme.chipBg,
+                  borderColor: showSearch ? "#A78BFA" : theme.glassBorder,
+                  opacity: pressed ? 0.75 : 1,
+                },
+              ]}
+            >
+              <Search size={15} color={showSearch ? "#FFFFFF" : theme.textSecondary} />
+            </Pressable>
+
+            <Pressable
+              onPress={onToggleCollapse}
+              accessibilityLabel="Collapse sidebar"
+              style={({ pressed }) => [
+                styles.headerActionBtn,
+                {
+                  backgroundColor: theme.chipBg,
+                  borderColor: theme.glassBorder,
+                  opacity: pressed ? 0.75 : 1,
+                },
+              ]}
+            >
+              <PanelLeftClose size={16} color={theme.textSecondary} />
+            </Pressable>
+          </View>
+        ) : (
           <Pressable
             onPress={onToggleCollapse}
-            accessibilityLabel="Collapse sidebar"
+            accessibilityLabel="Expand sidebar"
             style={[
-              styles.collapseBtn,
+              styles.expandBtn,
               { backgroundColor: theme.chipBg, borderColor: theme.glassBorder },
             ]}
           >
-            <ChevronLeft size={16} color={theme.textSecondary} />
+            <PanelLeftOpen size={16} color={theme.textSecondary} />
           </Pressable>
         )}
       </View>
 
-      {collapsed && (
-        <Pressable
-          onPress={onToggleCollapse}
-          accessibilityLabel="Expand sidebar"
+      {/* Inline Search Bar (expands when search button is clicked) */}
+      {!collapsed && showSearch && (
+        <View
           style={[
-            styles.expandBtn,
-            { backgroundColor: theme.chipBg, borderColor: theme.glassBorder },
+            styles.searchBox,
+            { backgroundColor: theme.inputBg, borderColor: theme.glassBorder },
           ]}
         >
-          <ChevronRight size={16} color={theme.textSecondary} />
-        </Pressable>
-      )}
-
-      {/* Search & Quick New Chat */}
-      {!collapsed && (
-        <View style={styles.searchSection}>
-          <View
-            style={[
-              styles.searchBox,
-              { backgroundColor: theme.inputBg, borderColor: theme.glassBorder },
-            ]}
-          >
-            <Search size={14} color={theme.textMuted} />
-            <TextInput
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              placeholder={t.searchChats}
-              placeholderTextColor={theme.textMuted}
-              style={[styles.searchInput, { color: theme.text }]}
-            />
-          </View>
-          <Pressable
-            onPress={handleNewChat}
-            accessibilityLabel="New conversation"
-            style={[
-              styles.newChatBtn,
-              { backgroundColor: "rgba(124, 58, 237, 0.22)", borderColor: theme.glassBorderStrong },
-            ]}
-          >
-            <Plus size={16} color={isDark ? "#E0E7FF" : theme.accent} />
-          </Pressable>
+          <Search size={14} color={theme.textMuted} />
+          <TextInput
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder={t.searchChats || "Search conversations..."}
+            placeholderTextColor={theme.textMuted}
+            style={[styles.searchInput, { color: theme.text }]}
+            autoFocus
+          />
+          {searchQuery ? (
+            <Pressable onPress={() => setSearchQuery("")} hitSlop={6}>
+              <Text style={{ color: theme.textMuted, fontSize: 13, paddingHorizontal: 4 }}>✕</Text>
+            </Pressable>
+          ) : null}
         </View>
       )}
 
-      {/* Scrollable Navigation */}
+      {/* 2. ChatGPT-style Top Action: "Yangi suhbat" (New Chat) Button */}
+      <Pressable
+        onPress={handleNewChat}
+        accessibilityLabel="New chat"
+        style={({ pressed }) => [
+          styles.chatgptNewBtn,
+          {
+            backgroundColor: isDark ? "rgba(255, 255, 255, 0.06)" : "rgba(99, 102, 241, 0.08)",
+            borderColor: isDark ? "rgba(255, 255, 255, 0.12)" : "rgba(99, 102, 241, 0.2)",
+            opacity: pressed ? 0.8 : 1,
+          },
+          collapsed && styles.chatgptNewBtnCollapsed,
+        ]}
+      >
+        <SquarePen size={18} color={isDark ? "#E0E7FF" : theme.accent} />
+        {!collapsed && (
+          <Text style={[styles.chatgptNewText, { color: theme.text }]}>
+            {t.newChat || "New Chat"}
+          </Text>
+        )}
+      </Pressable>
+
+      {/* 3. Scrollable Area: Navigation Items + Direct Chat History */}
       <ScrollView
         style={styles.scrollArea}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 14 }}
+        contentContainerStyle={{ paddingBottom: 16 }}
       >
-        {!collapsed && (
-          <Text style={[styles.sectionTitle, { color: theme.textMuted }]}>{t.menu}</Text>
-        )}
+        {/* Navigation Section */}
+        <View style={styles.navSection}>
+          {menuItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeRoute === item.key;
 
-        {menuItems.map((item) => {
-          const Icon = item.icon;
-          const isActive = activeRoute === item.key;
-
-          return (
-            <Pressable
-              key={item.key}
-              onPress={() => onNavigate(item.key)}
-              style={({ pressed }) => [
-                styles.navItemWrap,
-                pressed && { opacity: 0.85 },
-              ]}
-            >
-              {isActive ? (
-                <LinearGradient
-                  colors={theme.activePillGradient}
-                  start={{ x: 0, y: 0.5 }}
-                  end={{ x: 1, y: 0.5 }}
-                  style={[
-                    styles.navItemActive,
-                    collapsed && styles.navItemCollapsed,
-                  ]}
-                >
-                  <Icon size={18} color="#FFFFFF" strokeWidth={2.2} />
-                  {!collapsed && <Text style={styles.navTextActive}>{item.label}</Text>}
-                </LinearGradient>
-              ) : (
-                <View
-                  style={[
-                    styles.navItem,
-                    collapsed && styles.navItemCollapsed,
-                  ]}
-                >
-                  <Icon size={18} color={theme.textSecondary} strokeWidth={1.9} />
-                  {!collapsed && (
-                    <Text style={[styles.navText, { color: theme.textSecondary }]}>
-                      {item.label}
-                    </Text>
-                  )}
-                </View>
-              )}
-            </Pressable>
-          );
-        })}
-
-        {/* Recent Conversations */}
-        {!collapsed && (
-          <View style={styles.recentSection}>
-            <Text style={[styles.sectionTitle, { color: theme.textMuted }]}>
-              {t.recentConversations}
-            </Text>
-            {filteredConversations.slice(0, 4).map((conv) => (
+            return (
               <Pressable
-                key={conv.id}
-                onPress={() => handleOpenConversation(conv.id)}
+                key={item.key}
+                onPress={() => onNavigate(item.key)}
                 style={({ pressed }) => [
-                  styles.recentItem,
-                  {
-                    backgroundColor: pressed ? theme.chipBg : "transparent",
-                  },
+                  styles.navItemWrap,
+                  pressed && { opacity: 0.85 },
                 ]}
               >
-                <View style={styles.recentDot} />
-                <View style={{ flex: 1 }}>
-                  <Text
-                    style={[styles.recentTitle, { color: theme.textSecondary }]}
-                    numberOfLines={1}
+                {isActive ? (
+                  <LinearGradient
+                    colors={theme.activePillGradient}
+                    start={{ x: 0, y: 0.5 }}
+                    end={{ x: 1, y: 0.5 }}
+                    style={[
+                      styles.navItemActive,
+                      collapsed && styles.navItemCollapsed,
+                    ]}
                   >
-                    {conv.title}
-                  </Text>
-                  <Text style={[styles.recentTime, { color: theme.textMuted }]}>
-                    {conv.updatedAt}
-                  </Text>
-                </View>
+                    <Icon size={18} color="#FFFFFF" strokeWidth={2.2} />
+                    {!collapsed && <Text style={styles.navTextActive}>{item.label}</Text>}
+                  </LinearGradient>
+                ) : (
+                  <View
+                    style={[
+                      styles.navItem,
+                      collapsed && styles.navItemCollapsed,
+                    ]}
+                  >
+                    <Icon size={18} color={theme.textSecondary} strokeWidth={1.9} />
+                    {!collapsed && (
+                      <Text style={[styles.navText, { color: theme.textSecondary }]}>
+                        {item.label}
+                      </Text>
+                    )}
+                  </View>
+                )}
               </Pressable>
-            ))}
-            {filteredConversations.length === 0 && (
-              <Text style={[styles.emptyRecent, { color: theme.textMuted }]}>
-                No matching chats
+            );
+          })}
+        </View>
+
+        {/* 4. Chat History (Tarix) directly inside the sidebar (ChatGPT style) */}
+        {!collapsed && (
+          <View style={styles.historySection}>
+            <View style={styles.historySectionHeader}>
+              <Text style={[styles.sectionTitle, { color: theme.textMuted }]}>
+                {language === "uz" ? "Suhbatlar tarixi" : language === "ru" ? "История чатов" : "Recent Chats"}
               </Text>
-            )}
+            </View>
+
+            <View style={styles.historyList}>
+              {filteredConversations.map((conv) => {
+                const isSelected = activeRoute === "Chat" && conv.id === activeConversationId;
+                return (
+                  <Pressable
+                    key={conv.id}
+                    onPress={() => handleOpenConversation(conv.id)}
+                    style={({ pressed }) => [
+                      styles.historyItemRow,
+                      {
+                        backgroundColor: isSelected
+                          ? isDark
+                            ? "rgba(124, 58, 237, 0.28)"
+                            : "rgba(99, 102, 241, 0.14)"
+                          : pressed
+                          ? theme.chipBg
+                          : "transparent",
+                        borderColor: isSelected ? theme.glassBorderStrong : "transparent",
+                      },
+                    ]}
+                  >
+                    <MessageSquare
+                      size={14}
+                      color={isSelected ? "#C4B5FD" : theme.textMuted}
+                      style={{ marginRight: 8 }}
+                    />
+                    <Text
+                      style={[
+                        styles.historyItemText,
+                        {
+                          color: isSelected ? "#FFFFFF" : theme.textSecondary,
+                          fontWeight: isSelected ? "700" : "500",
+                        },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {conv.title}
+                    </Text>
+
+                    <Pressable
+                      onPress={(e) => {
+                        e.stopPropagation?.();
+                        deleteConversation(conv.id);
+                      }}
+                      hitSlop={8}
+                      accessibilityLabel="Delete chat"
+                      style={styles.historyDeleteBtn}
+                    >
+                      <Trash2 size={13} color={theme.textMuted} />
+                    </Pressable>
+                  </Pressable>
+                );
+              })}
+
+              {filteredConversations.length === 0 && (
+                <Text style={[styles.emptyRecent, { color: theme.textMuted }]}>
+                  {language === "uz" ? "Hozircha suhbatlar yo'q" : "No conversations yet"}
+                </Text>
+              )}
+            </View>
           </View>
         )}
       </ScrollView>
 
-      {/* Footer: General, Language Switcher, Theme Toggle, Profile & Auth */}
+      {/* 5. Footer: Language Switcher, Theme Toggle, Profile & Auth */}
       <View style={[styles.footer, { borderTopColor: theme.divider }]}>
-        {!collapsed && (
-          <Text style={[styles.sectionTitle, { color: theme.textMuted, marginBottom: 6 }]}>
-            {t.general}
-          </Text>
-        )}
-
         {/* Language Selector (UZ | RU | EN) */}
         {!collapsed && (
           <View style={styles.langSelectorRow}>
@@ -322,60 +377,38 @@ export default function SidebarNav({
           )}
         </Pressable>
 
-        <Pressable
-          onPress={() => onNavigate("Profile")}
-          style={[
-            styles.footerBtn,
-            collapsed && styles.navItemCollapsed,
-            activeRoute === "Profile" && {
-              backgroundColor: theme.chipBg,
-              borderRadius: 14,
-            },
-          ]}
-        >
-          <Settings size={17} color={theme.textSecondary} />
-          {!collapsed && (
-            <Text style={[styles.footerBtnText, { color: theme.textSecondary }]}>
-              {t.aiSettings}
-            </Text>
-          )}
-        </Pressable>
-
-        {/* User Profile Row + Sign Out / Auth Switch */}
+        {/* User Card */}
         <View
           style={[
             styles.userCard,
+            {
+              backgroundColor: isDark ? "rgba(255,255,255,0.04)" : "rgba(99,102,241,0.06)",
+              borderColor: theme.glassBorder,
+            },
             collapsed && styles.userCardCollapsed,
-            { backgroundColor: theme.glass, borderColor: theme.glassBorder },
           ]}
         >
-          <Pressable
-            onPress={() => onNavigate("Profile")}
-            style={styles.userLeft}
-          >
-            <LinearGradient
-              colors={["#6366F1", "#A855F7"]}
-              style={styles.avatar}
-            >
-              <Text style={styles.avatarText}>{getInitials()}</Text>
-            </LinearGradient>
-            {!collapsed && (
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.userName, { color: theme.text }]} numberOfLines={1}>
-                  {user?.fullName || "Alex Morgan"}
-                </Text>
-                <Text style={[styles.userPlan, { color: theme.textMuted }]} numberOfLines={1}>
-                  {user?.plan || "Orbyte Pro"}
-                </Text>
-              </View>
-            )}
-          </Pressable>
+          <View style={[styles.avatar, { backgroundColor: theme.primaryGradient[0] }]}>
+            <Text style={styles.avatarText}>{getInitials(user?.name)}</Text>
+          </View>
+
+          {!collapsed && (
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={[styles.userName, { color: theme.text }]} numberOfLines={1}>
+                {user?.name || "Alex Morgan"}
+              </Text>
+              <Text style={[styles.userPlan, { color: theme.accentCyan }]}>
+                {user?.plan || t.proPlan || "Orbyte Pro"}
+              </Text>
+            </View>
+          )}
 
           {!collapsed && (
             <Pressable
               onPress={handleSignOut}
-              accessibilityLabel="Sign out or switch account"
-              style={styles.logoutBtn}
+              accessibilityLabel="Sign out"
+              hitSlop={8}
+              style={{ padding: 4 }}
             >
               <LogOut size={15} color={theme.textMuted} />
             </Pressable>
@@ -388,11 +421,11 @@ export default function SidebarNav({
 
 const styles = StyleSheet.create({
   sidebar: {
-    borderRadius: 26,
+    borderRadius: 24,
     borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 18,
-    margin: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 16,
+    margin: 12,
     marginRight: 4,
     justifyContent: "space-between",
   },
@@ -401,14 +434,21 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 4,
-    marginBottom: 16,
+    marginBottom: 12,
   },
   headerCollapsed: {
-    justifyContent: "center",
+    flexDirection: "column",
+    gap: 12,
+    alignItems: "center",
   },
-  collapseBtn: {
-    width: 30,
-    height: 30,
+  headerControls: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  headerActionBtn: {
+    width: 32,
+    height: 32,
     borderRadius: 10,
     borderWidth: 1,
     alignItems: "center",
@@ -416,22 +456,14 @@ const styles = StyleSheet.create({
   },
   expandBtn: {
     width: 34,
-    height: 30,
+    height: 32,
     borderRadius: 10,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
-    alignSelf: "center",
-    marginBottom: 14,
-  },
-  searchSection: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 16,
+    marginTop: 6,
   },
   searchBox: {
-    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: 7,
@@ -439,115 +471,118 @@ const styles = StyleSheet.create({
     height: 36,
     borderRadius: 12,
     borderWidth: 1,
+    marginBottom: 10,
   },
   searchInput: {
     flex: 1,
     fontSize: 12.5,
   },
-  newChatBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    borderWidth: 1,
+  chatgptNewBtn: {
+    flexDirection: "row",
     alignItems: "center",
+    gap: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    marginBottom: 12,
+  },
+  chatgptNewBtnCollapsed: {
     justifyContent: "center",
+    paddingHorizontal: 0,
+  },
+  chatgptNewText: {
+    fontSize: 13.5,
+    fontWeight: "700",
   },
   scrollArea: {
     flex: 1,
+  },
+  navSection: {
+    marginBottom: 10,
   },
   sectionTitle: {
     fontSize: 11,
     fontWeight: "700",
     textTransform: "uppercase",
-    letterSpacing: 0.9,
-    paddingHorizontal: 8,
-    marginBottom: 8,
+    letterSpacing: 0.8,
+    paddingHorizontal: 6,
   },
   navItemWrap: {
-    marginBottom: 4,
+    marginBottom: 3,
   },
   navItem: {
     flexDirection: "row",
     alignItems: "center",
     gap: 11,
-    paddingVertical: 10,
+    paddingVertical: 9,
     paddingHorizontal: 12,
-    borderRadius: 999,
+    borderRadius: 12,
   },
   navItemActive: {
     flexDirection: "row",
     alignItems: "center",
     gap: 11,
-    paddingVertical: 10,
+    paddingVertical: 9,
     paddingHorizontal: 14,
-    borderRadius: 999,
+    borderRadius: 12,
   },
   navItemCollapsed: {
     justifyContent: "center",
     paddingHorizontal: 0,
   },
   navText: {
-    fontSize: 13.5,
-    fontWeight: "600",
-  },
-  navTextActive: {
-    fontSize: 13.5,
-    fontWeight: "700",
-    color: "#FFFFFF",
-  },
-  recentSection: {
-    marginTop: 18,
-  },
-  recentItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 9,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 12,
-    marginBottom: 2,
-  },
-  recentDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: "#818CF8",
-  },
-  recentTitle: {
-    fontSize: 12.5,
-    fontWeight: "600",
-  },
-  recentTime: {
-    fontSize: 10.5,
-    marginTop: 1,
-  },
-  emptyRecent: {
-    fontSize: 12,
-    paddingHorizontal: 10,
-    fontStyle: "italic",
-  },
-  footer: {
-    borderTopWidth: 1,
-    paddingTop: 12,
-    gap: 4,
-  },
-  footerBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-  },
-  footerBtnText: {
     fontSize: 13,
     fontWeight: "600",
   },
+  navTextActive: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#FFFFFF",
+  },
+  historySection: {
+    marginTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(255, 255, 255, 0.08)",
+    paddingTop: 10,
+  },
+  historySectionHeader: {
+    marginBottom: 6,
+  },
+  historyList: {
+    gap: 2,
+  },
+  historyItemRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  historyItemText: {
+    flex: 1,
+    fontSize: 12.5,
+  },
+  historyDeleteBtn: {
+    padding: 3,
+    opacity: 0.65,
+  },
+  emptyRecent: {
+    fontSize: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    fontStyle: "italic",
+  },
+  footer: {
+    paddingTop: 10,
+    borderTopWidth: 1,
+    gap: 8,
+  },
   langSelectorRow: {
     flexDirection: "row",
-    gap: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 6,
-    marginBottom: 4,
+    gap: 5,
+    marginBottom: 2,
   },
   langPill: {
     flex: 1,
@@ -556,45 +591,51 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 4,
     paddingVertical: 6,
-    borderRadius: 12,
+    borderRadius: 10,
     borderWidth: 1,
   },
   langFlagText: {
-    fontSize: 13,
+    fontSize: 11,
   },
   langCodeText: {
-    fontSize: 11,
-    fontWeight: "700",
+    fontSize: 10.5,
+    fontWeight: "800",
+    letterSpacing: 0.5,
+  },
+  footerBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 9,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+  },
+  footerBtnText: {
+    fontSize: 12.5,
+    fontWeight: "600",
   },
   userCard: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    gap: 10,
     padding: 8,
-    borderRadius: 16,
+    borderRadius: 14,
     borderWidth: 1,
-    marginTop: 6,
   },
   userCardCollapsed: {
     justifyContent: "center",
     padding: 6,
   },
-  userLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 9,
-    flex: 1,
-  },
   avatar: {
-    width: 34,
-    height: 34,
-    borderRadius: 12,
+    width: 32,
+    height: 32,
+    borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
   },
   avatarText: {
     color: "#FFFFFF",
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: "800",
   },
   userName: {
@@ -603,10 +644,6 @@ const styles = StyleSheet.create({
   },
   userPlan: {
     fontSize: 10.5,
-    fontWeight: "500",
-  },
-  logoutBtn: {
-    padding: 6,
+    fontWeight: "600",
   },
 });
-
