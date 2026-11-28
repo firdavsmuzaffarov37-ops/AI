@@ -118,9 +118,9 @@ export function AppDataProvider({ children }) {
   }, []);
 
   const sendMessage = useCallback(
-    async (text, targetConvId = null, currentLang = "uz") => {
+    async (text, targetConvId = null, currentLang = "uz", attachedImage = null) => {
       const clean = (text || "").trim();
-      if (!clean) return null;
+      if (!clean && !attachedImage) return null;
 
       let convId = targetConvId || activeConversationId;
       const exists = conversations.some((c) => c.id === convId);
@@ -128,7 +128,8 @@ export function AppDataProvider({ children }) {
       const userMsg = {
         id: `m-u-${Date.now()}`,
         role: "user",
-        text: clean,
+        text: clean || (currentLang === "uz" ? "Rasm yuklandi" : "Image uploaded"),
+        image: attachedImage || null,
         timestamp: getCurrentTimestamp(),
       };
 
@@ -136,9 +137,12 @@ export function AppDataProvider({ children }) {
 
       if (!exists) {
         convId = `conv-${Date.now()}`;
+        const freshTitle = clean
+          ? clean.slice(0, 40) + (clean.length > 40 ? "…" : "")
+          : (currentLang === "uz" ? "Rasm tahlili" : "Image Analysis");
         const freshConv = {
           id: convId,
-          title: clean.slice(0, 40) + (clean.length > 40 ? "…" : ""),
+          title: freshTitle,
           category: "AI Chat",
           updatedAt: "Just now",
           messages: [userMsg],
@@ -155,11 +159,12 @@ export function AppDataProvider({ children }) {
               c.title === "New Conversation" ||
               c.title === "Yangi suhbat" ||
               c.title === "Новый чат";
+            const updatedTitle = isDefaultTitle
+              ? (clean ? clean.slice(0, 40) + (clean.length > 40 ? "…" : "") : (currentLang === "uz" ? "Rasm tahlili" : "Image Analysis"))
+              : c.title;
             return {
               ...c,
-              title: isDefaultTitle
-                ? clean.slice(0, 40) + (clean.length > 40 ? "…" : "")
-                : c.title,
+              title: updatedTitle,
               updatedAt: "Just now",
               messages: historyMessages,
             };
@@ -171,6 +176,7 @@ export function AppDataProvider({ children }) {
       try {
         const replyText = await generateChatReplyAsync({
           prompt: clean,
+          image: attachedImage,
           history: historyMessages,
           aiSettings,
           currentLanguage: currentLang,
@@ -191,7 +197,7 @@ export function AppDataProvider({ children }) {
           )
         );
       } catch (err) {
-        const fallback = generateChatReply(clean, currentLang);
+        const fallback = generateChatReply(clean, currentLang, null, attachedImage);
         const aiMsg = {
           id: `m-a-${Date.now()}`,
           role: "assistant",

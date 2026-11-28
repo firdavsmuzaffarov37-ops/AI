@@ -52,9 +52,9 @@ export default function DashboardScreen({ navigation }) {
   const [prompt, setPrompt] = useState("");
   const [selectedMode, setSelectedMode] = useState(null);
 
-  const handleSubmitPrompt = (text) => {
+  const handleSubmitPrompt = (text, imagePayload = null) => {
     const clean = (text || "").trim();
-    if (!clean) return;
+    if (!clean && !imagePayload) return;
     setPrompt("");
 
     if (selectedMode === "notes") {
@@ -93,8 +93,9 @@ export default function DashboardScreen({ navigation }) {
       return;
     }
 
-    const convId = createConversation(clean, currentLang);
-    sendMessage(clean, convId, currentLang);
+    const convTitle = clean || (currentLang === "uz" ? "Rasm tahlili" : "Image Analysis");
+    const convId = createConversation(convTitle, currentLang);
+    sendMessage(clean, convId, currentLang, imagePayload);
     navigation.navigate("Chat");
   };
 

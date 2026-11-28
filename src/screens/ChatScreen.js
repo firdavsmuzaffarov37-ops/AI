@@ -80,11 +80,11 @@ export default function ChatScreen({ navigation }) {
     }, 120);
   }, [activeConversation?.messages?.length, isTyping]);
 
-  const handleSend = (text) => {
+  const handleSend = (text, imagePayload = null) => {
     const clean = (text || "").trim();
-    if (!clean) return;
+    if (!clean && !imagePayload) return;
     setInput("");
-    sendMessage(clean, activeConversation?.id, language);
+    sendMessage(clean, activeConversation?.id, language, imagePayload);
   };
 
   const handleSaveToNotes = (message) => {

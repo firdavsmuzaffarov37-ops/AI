@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Animated, Image, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Clipboard from "expo-clipboard";
 import { BookmarkPlus, Check, Copy, Sparkles } from "lucide-react-native";
@@ -82,6 +82,15 @@ export default function MessageBubble({ message, onSaveToNotes }) {
             end={{ x: 1, y: 1 }}
             style={[styles.bubble, styles.userBubble]}
           >
+            {message.image && (
+              <View style={styles.bubbleImageWrap}>
+                <Image
+                  source={{ uri: message.image }}
+                  style={styles.bubbleImage}
+                  resizeMode="cover"
+                />
+              </View>
+            )}
             <FormattedText text={message.text} color="#FFFFFF" boldColor="#FFFFFF" />
           </LinearGradient>
         ) : (
@@ -182,6 +191,17 @@ const styles = StyleSheet.create({
   },
   userBubble: {
     borderBottomRightRadius: 6,
+  },
+  bubbleImageWrap: {
+    borderRadius: 14,
+    overflow: "hidden",
+    marginBottom: 8,
+    maxWidth: 280,
+  },
+  bubbleImage: {
+    width: 260,
+    height: 180,
+    borderRadius: 14,
   },
   aiBubble: {
     borderBottomLeftRadius: 6,

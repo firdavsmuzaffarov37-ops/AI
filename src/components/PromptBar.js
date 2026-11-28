@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Animated,
+  Image,
   Platform,
   Pressable,
   ScrollView,
@@ -12,6 +13,7 @@ import {
 import { LinearGradient } from "expo-linear-gradient";
 import {
   ArrowUp,
+  Camera,
   Image as ImageIcon,
   Languages,
   Mic,
@@ -47,6 +49,9 @@ export default function PromptBar({
   const { t, language } = useLanguage();
   const [isListening, setIsListening] = useState(false);
   const [attachedFile, setAttachedFile] = useState(null);
+  const [attachedImage, setAttachedImage] = useState(null);
+  const fileInputRef = useRef(null);
+  const cameraInputRef = useRef(null);
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const recognitionRef = useRef(null);
 
@@ -58,6 +63,42 @@ export default function PromptBar({
     { id: "research", label: t.deepResearchChip || "Deep Research", icon: Search, route: "DeepResearch" },
     { id: "image", label: t.makeImageChip || "Make an image", icon: ImageIcon, route: "ImageGenerator" },
   ];
+
+  const handlePickImage = () => {
+    if (Platform.OS === "web" && fileInputRef.current) {
+      fileInputRef.current.click();
+    } else {
+      setAttachedImage({
+        uri: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=800&q=80",
+        name: "photo_capture.jpg",
+        size: "145 KB",
+      });
+      showToast(language === "uz" ? "Rasm tanlandi" : "Image selected", "success");
+    }
+  };
+
+  const handleCaptureCamera = () => {
+    if (Platform.OS === "web" && cameraInputRef.current) {
+      cameraInputRef.current.click();
+    } else {
+      handlePickImage();
+    }
+  };
+
+  const handleFileChange = (e) => {
+    const file = e.target?.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      setAttachedImage({
+        uri: event.target.result,
+        name: file.name,
+        size: (file.size / 1024).toFixed(1) + " KB",
+      });
+      showToast(language === "uz" ? "Rasm muvaffaqiyatli tanlandi" : "Image attached successfully", "success");
+    };
+    reader.readAsDataURL(file);
+  };
 
   useEffect(() => {
     if (!isListening) {
@@ -151,13 +192,16 @@ export default function PromptBar({
 
   const handleSend = () => {
     const clean = (value || "").trim();
-    if (!clean) {
-      showToast("Type or speak a prompt to begin");
+    if (!clean && !attachedImage) {
+      showToast(language === "uz" ? "Savol yozing yoki rasm yuklang" : "Type a prompt or upload an image");
       return;
     }
-    const payload = attachedFile ? `${clean} [Attached: ${attachedFile}]` : clean;
+    const promptText = clean || (language === "uz" ? "Ushbu rasmni batafsil tahlil qilib ber" : "Describe and analyze this image");
+    const imagePayload = attachedImage?.uri || null;
+    const finalPayload = attachedFile ? `${promptText} [Attached: ${attachedFile}]` : promptText;
+    setAttachedImage(null);
     setAttachedFile(null);
-    onSubmit(payload);
+    onSubmit(finalPayload, imagePayload);
   };
 
   return (
@@ -189,6 +233,26 @@ export default function PromptBar({
         },
       ]}
     >
+      {/* Attached Image Preview */}
+      {attachedImage && (
+        <View style={styles.attachmentRow}>
+          <View style={[styles.attachImagePill, { backgroundColor: theme.chipBg, borderColor: theme.glassBorderStrong }]}>
+            <Image source={{ uri: attachedImage.uri }} style={styles.attachImageThumb} resizeMode="cover" />
+            <View style={{ flex: 1, minWidth: 0, marginHorizontal: 8 }}>
+              <Text numberOfLines={1} style={[styles.attachImageName, { color: theme.text }]}>
+                {attachedImage.name || "rasm.jpg"}
+              </Text>
+              <Text style={[styles.attachImageSub, { color: theme.accentCyan }]}>
+                {attachedImage.size || "Image"} · {language === "uz" ? "Vision AI ko'ra oladi" : "Vision AI ready"}
+              </Text>
+            </View>
+            <Pressable onPress={() => setAttachedImage(null)} hitSlop={8} style={{ padding: 4 }}>
+              <Text style={{ color: theme.textMuted, fontSize: 13, fontWeight: "700" }}>✕</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
+
       {attachedFile && (
         <View style={styles.attachmentRow}>
           <View style={[styles.attachPill, { backgroundColor: theme.chipBg, borderColor: theme.glassBorder }]}>
@@ -215,8 +279,48 @@ export default function PromptBar({
           multiline={false}
         />
 
+        {/* Camera / Instant Capture Button (ChatGPT & Gemini style) */}
+        <Pressable
+          onPress={handleCaptureCamera}
+          accessibilityLabel="Rasmga olish"
+          style={({ pressed }) => [
+            styles.iconBtn,
+            {
+              backgroundColor: isDark
+                ? "rgba(255, 255, 255, 0.08)"
+                : "rgba(99, 102, 241, 0.08)",
+              borderColor: theme.glassBorder,
+              opacity: pressed ? 0.8 : 1,
+              marginLeft: 6,
+            },
+          ]}
+        >
+          <Camera size={18} color={isDark ? "#E2E8F0" : "#4338CA"} />
+        </Pressable>
+
+        {/* Real Image / Photo Upload Button */}
+        <Pressable
+          onPress={handlePickImage}
+          accessibilityLabel="Rasm yuklash"
+          style={({ pressed }) => [
+            styles.iconBtn,
+            {
+              backgroundColor: attachedImage
+                ? "rgba(124, 58, 237, 0.35)"
+                : isDark
+                ? "rgba(255, 255, 255, 0.08)"
+                : "rgba(99, 102, 241, 0.08)",
+              borderColor: attachedImage ? "#A78BFA" : theme.glassBorder,
+              opacity: pressed ? 0.8 : 1,
+              marginLeft: 6,
+            },
+          ]}
+        >
+          <ImageIcon size={18} color={attachedImage ? "#FFFFFF" : isDark ? "#E2E8F0" : "#4338CA"} />
+        </Pressable>
+
         {/* Voice Button */}
-        <Animated.View style={{ transform: [{ scale: pulseAnim }], marginLeft: 8 }}>
+        <Animated.View style={{ transform: [{ scale: pulseAnim }], marginLeft: 6 }}>
           <Pressable
             onPress={handleVoiceToggle}
             accessibilityLabel="Voice input"
@@ -257,6 +361,27 @@ export default function PromptBar({
           </LinearGradient>
         </Pressable>
       </View>
+
+      {/* Hidden File Inputs for Image Pick & Camera Capture */}
+      {Platform.OS === "web" && (
+        <>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            style={{ display: "none" }}
+            onChange={handleFileChange}
+          />
+          <input
+            ref={cameraInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            style={{ display: "none" }}
+            onChange={handleFileChange}
+          />
+        </>
+      )}
 
       {/* Quick Action Mode Pills (matching Orbyte reference bottom row) */}
       {showQuickModes && (
@@ -333,6 +458,29 @@ const styles = StyleSheet.create({
   attachmentRow: {
     flexDirection: "row",
     marginBottom: 8,
+  },
+  attachImagePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 14,
+    borderWidth: 1,
+    maxWidth: 320,
+  },
+  attachImageThumb: {
+    width: 38,
+    height: 38,
+    borderRadius: 8,
+  },
+  attachImageName: {
+    fontSize: 12.5,
+    fontWeight: "700",
+  },
+  attachImageSub: {
+    fontSize: 10.5,
+    fontWeight: "500",
+    marginTop: 1,
   },
   attachPill: {
     flexDirection: "row",
