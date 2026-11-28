@@ -49,9 +49,7 @@ const FOLLOW_UPS_BY_LANG = {
 
 export default function ChatScreen({ navigation }) {
   const { width } = useWindowDimensions();
-  const isDesktop = width >= 768;
   const isMobile = width < 768;
-  const [showHistoryPanel, setShowHistoryPanel] = useState(true);
 
   const { theme, isDark } = useTheme();
   const { t, language } = useLanguage();
@@ -217,24 +215,7 @@ export default function ChatScreen({ navigation }) {
       style={styles.root}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <View style={styles.splitRow}>
-        {/* Desktop Conversation History Panel - Always standing right next to the sidebar */}
-        {isDesktop && showHistoryPanel && (
-          <View
-            style={[
-              styles.sideHistory,
-              {
-                width: width < 1180 ? 245 : 275,
-                backgroundColor: theme.glass,
-                borderColor: theme.glassBorder,
-                ...(Platform.OS === "web" ? { backdropFilter: "blur(22px)" } : {}),
-              },
-            ]}
-          >
-            {renderHistoryList(false)}
-          </View>
-        )}
-
+      <View style={styles.chatMainContainer}>
         {/* Active Chat Workspace */}
         <View style={styles.chatMain}>
           {/* Chat Top Bar */}
@@ -250,36 +231,17 @@ export default function ChatScreen({ navigation }) {
           >
             <View style={styles.topBarLeft}>
               <Pressable
-                onPress={() => {
-                  if (isDesktop) {
-                    setShowHistoryPanel((prev) => !prev);
-                  } else {
-                    setHistoryOpen(true);
-                  }
-                }}
-                accessibilityLabel="Toggle conversation history"
+                onPress={() => setHistoryOpen(true)}
+                accessibilityLabel="Open conversation history"
                 style={[
                   styles.iconBtn,
                   {
-                    backgroundColor:
-                      isDesktop && showHistoryPanel
-                        ? "rgba(124, 58, 237, 0.28)"
-                        : theme.chipBg,
-                    borderColor:
-                      isDesktop && showHistoryPanel
-                        ? "#A78BFA"
-                        : theme.glassBorder,
+                    backgroundColor: theme.chipBg,
+                    borderColor: theme.glassBorder,
                   },
                 ]}
               >
-                <History
-                  size={17}
-                  color={
-                    isDesktop && showHistoryPanel
-                      ? "#FFFFFF"
-                      : theme.textSecondary
-                  }
-                />
+                <History size={17} color={theme.textSecondary} />
               </Pressable>
 
               <View style={{ flex: 1 }}>
@@ -398,6 +360,10 @@ export default function ChatScreen({ navigation }) {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+  },
+  chatMainContainer: {
+    flex: 1,
+    padding: 14,
   },
   splitRow: {
     flex: 1,
