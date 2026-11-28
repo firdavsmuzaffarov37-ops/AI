@@ -5,6 +5,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ThemeProvider, useTheme } from "./src/context/ThemeContext";
 import { AuthProvider } from "./src/context/AuthContext";
 import { AppDataProvider } from "./src/context/AppDataContext";
+import { LanguageProvider } from "./src/context/LanguageContext";
 import RootNavigator from "./src/navigation/RootNavigator";
 import ToastNotification from "./src/components/ToastNotification";
 
@@ -83,7 +84,9 @@ export default function App() {
       <ThemeProvider>
         <AuthProvider>
           <AppDataProvider>
-            <AppShell />
+            <LanguageProvider>
+              <AppShell />
+            </LanguageProvider>
           </AppDataProvider>
         </AuthProvider>
       </ThemeProvider>

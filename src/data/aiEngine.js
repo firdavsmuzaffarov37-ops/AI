@@ -8,11 +8,37 @@ export function generateChatReply(prompt) {
   const lower = clean.toLowerCase();
 
   if (!clean) {
-    return "I'm ready whenever you are! Share a question, idea, note, or task and I'll jump right in.";
+    return "I'm ready whenever you are! / Men tayyorman! / Я готов к работе! Share a question or task.";
   }
 
+  // --- UZBEK (O'zbek tili) ---
+  if (/^(salom|assalomu alaykum|assalom|qalesan|qandaysiz|qalaysiz|qale)\b/.test(lower)) {
+    return `Assalomu alaykum! **ORBYTE AI** ga xush kelibsiz. Men sizga **Chuqur Tahlil (Deep Research)** o'tkazish, **AI Qaydlar** yozish, **AI Tasvir (Image Gen)** yaratish, sifatli maqolalar yozish yoki O'zbek, Rus va Ingliz tillari o'rtasida tarjima qilishda yordam bera olaman.\n\nBugun nima ustida ishlaymiz?`;
+  }
+  if (lower.includes("reja") || lower.includes("strategiya") || lower.includes("yordam") || lower.includes("qanday qilaman")) {
+    return `**"${clean.slice(0, 68)}"** bo'yicha aniq strategik yo'l xaritasi:\n\n1. **Asosiy maqsadni belgilash**\n• Bitta asosiy natijani aniqlang va 14 kunlik birinchi bosqichni belgilang.\n• Keraksiz ortiqcha detallarni olib tashlab, foydalanuvchi tajribasini soddalashtiring.\n\n2. **Tezkor sinov va amaliyot**\n• Prototipni darhol sinab ko'ring va ilk foydalanuvchilardan fikr oling.\n• Aqlli qaydlardan foydalanib, yangi fikrlarni tizimlashtiring.\n\n3. **Kengaytirish va sifat**\n• Eng yaxshi natija berayotgan yo'nalishlarga e'tibor qarating.\n\nUshbu rejani **AI Qaydlar (Smart Notes)** bo'limiga saqlab qo'yaylikmi?`;
+  }
+  if (lower.includes("kod") || lower.includes("dastur") || lower.includes("funksiya") || lower.includes("xato")) {
+    return `Muhandislik arxitekturasi bo'yicha tavsiyalar (**${clean.slice(0, 60)}**):\n\n• **Komponentlar ajratilishi**: Biznes mantiqni hook va kontekstlarda, UI interfeysini esa deklarativ saqlang.\n• **Xatoliklarni boshqarish**: Kiruvchi ma'lumotlarni tekshiring va tarmoq uzilishlariga chidamli qiling.\n• **Tezkorlik**: Keraksiz renderlarni kamaytiring va animatsiyalarni optimallashtiring.\n\nAniq kod qismini yuborsangiz, xatolarni to'g'rilab, to'liq yechim yozib beraman!`;
+  }
+  if (lower.includes("tarjima") || lower.includes("uzb") || lower.includes("o'zbek") || lower.includes("ruscha") || lower.includes("inglizcha")) {
+    return `ORBYTE AI O'zbek, Rus va Ingliz tillarini to'liq tushunadi va tarjima qila oladi! Chap menyudagi **AI Translator** bo'limiga o'tsangiz, matnlarni rasmiy yoki erkin uslubda bir zumda tarjima qilib beraman.`;
+  }
+
+  // --- RUSSIAN (Русский язык) ---
+  if (/^(привет|здравствуйте|добрый день|доброе утро|добрый вечер|салют|хай)\b/.test(lower)) {
+    return `Здравствуйте! Добро пожаловать в **ORBYTE AI**. Я помогу вам провести **глубокий анализ (Deep Research)**, сгенерировать **арт и 3D концепты**, написать чистый код и тексты или сделать точный перевод на узбекский, русский и английский языки.\n\nКакую задачу решим сегодня?`;
+  }
+  if (lower.includes("план") || lower.includes("стратегия") || lower.includes("помоги") || lower.includes("запуск")) {
+    return `Вот стратегический план реализации по вашему запросу **«${clean.slice(0, 68)}»**:\n\n1. **Определение ключевого результата**\n• Выделите одну измеримую цель и спринт на 14 дней.\n• Сфокусируйтесь на главном пользовательском сценарии.\n\n2. **Быстрое прототипирование**\n• Запустите интерактивную версию и соберите реальные отзывы первых пользователей.\n• Фиксируйте ценные инсайты в AI Notes.\n\n3. **Масштабирование и оптимизация**\n• Усиливайте наиболее эффективные каналы и полируйте детали интерфейса.\n\nХотите сохранить этот чек-лист в ваши **AI Notes**?`;
+  }
+  if (lower.includes("код") || lower.includes("разработка") || lower.includes("ошибка") || lower.includes("скрипт")) {
+    return `Отличный технический вопрос по **${clean.slice(0, 60)}**:\n\n• **Модульность**: Отделяйте логику данных от визуальных компонентов интерфейса.\n• **Отказоустойчивость**: Обрабатывайте крайние случаи и сетевые ошибки с понятной обратной связью.\n• **Производительность**: Минимизируйте лишние рендеры и оптимизируйте анимации.\n\nПришлите фрагмент кода или задачу — я напишу готовое production-решение.`;
+  }
+
+  // --- ENGLISH (Default / International) ---
   if (/^(hi|hello|hey|good morning|good evening|greetings)\b/.test(lower)) {
-    return `Hey there! Welcome to **ORBYTE AI**. I can help you brainstorm strategies, run **Deep Research**, draft polished copy, translate across 12+ languages, generate artwork concepts, or capture smart notes.\n\nWhat would you like to create or explore today?`;
+    return `Hey there! Welcome to **ORBYTE AI**. I can help you brainstorm strategies, run **Deep Research**, draft polished copy, translate across Uzbek, Russian, English and 12+ languages, generate artwork concepts, or capture smart notes.\n\nWhat would you like to create or explore today?`;
   }
 
   if (lower.includes("plan") || lower.includes("strategy") || lower.includes("launch") || lower.includes("roadmap")) {
@@ -126,6 +152,35 @@ export function generateWrittenContent({ topic, contentType, tone, length }) {
 }
 
 const PHRASE_DICTIONARY = {
+  uz: {
+    "hello, how can i help you today?": "Assalomu alaykum, bugun sizga qanday yordam bera olaman?",
+    "welcome to orbyte ai": "ORBYTE AI platformasiga xush kelibsiz",
+    "just speak, i'll take notes for you.": "Faqat gapiring, men siz uchun qaydlar yozib boraman.",
+    "good morning": "Xayrli tong",
+    "thank you": "Katta rahmat",
+    prefix: "[UZ]",
+    note: "Zamonaviy ravon o'zbek tili va tabiiy kontekst.",
+  },
+  ru: {
+    "hello, how can i help you today?": "Здравствуйте! Чем я могу помочь вам сегодня?",
+    "welcome to orbyte ai": "Добро пожаловать в ORBYTE AI",
+    "just speak, i'll take notes for you.": "Просто говорите, я запишу заметки за вас.",
+    "good morning": "Доброе утро",
+    "thank you": "Большое спасибо",
+    prefix: "[RU]",
+    note: "Вежливая современная русская речь.",
+  },
+  en: {
+    "hello, how can i help you today?": "Hello, how can I help you today?",
+    "welcome to orbyte ai": "Welcome to ORBYTE AI",
+    "just speak, i'll take notes for you.": "Just speak, I'll take notes for you.",
+    "good morning": "Good morning",
+    "thank you": "Thank you very much",
+    "assalomu alaykum, bugun sizga qanday yordam bera olaman?": "Hello, how can I help you today?",
+    "здравствуйте! чем я могу помочь вам сегодня?": "Hello, how can I help you today?",
+    prefix: "[EN]",
+    note: "Clean, natural international English.",
+  },
   es: {
     "hello, how can i help you today?": "Hola, ¿cómo puedo ayudarte hoy?",
     "welcome to orbyte ai": "Bienvenido a ORBYTE AI",
@@ -225,6 +280,36 @@ const PHRASE_DICTIONARY = {
 };
 
 const WORD_MAP = {
+  uz: {
+    hello: "salom",
+    world: "dunyo",
+    artificial: "sun'iy",
+    intelligence: "intellekt",
+    future: "kelajak",
+    design: "dizayn",
+    assistant: "yordamchi",
+    today: "bugun",
+    help: "yordam berish",
+    project: "loyiha",
+    smart: "aqlli",
+    notes: "qaydlar",
+    create: "yaratish",
+    build: "qurish",
+    fast: "tez",
+    beautiful: "chiroyli",
+    platform: "platforma",
+    the: "",
+    and: "va",
+    with: "bilan",
+    for: "uchun",
+    your: "sizning",
+    our: "bizning",
+    new: "yangi",
+    team: "jamoa",
+    idea: "g'oya",
+    ideas: "g'oyalar",
+    product: "mahsulot",
+  },
   es: {
     hello: "hola",
     world: "mundo",
@@ -387,6 +472,9 @@ export function translateText({ text, targetLang, formality = "Balanced" }) {
 
   // Fallback structured natural-feeling translation envelope for arbitrary custom input
   const scriptIntros = {
+    uz: `«${clean}» — O'zbek tiliga ravon va aniq tarjima qilindi.`,
+    ru: `«${clean}» — Точный и естественный перевод на русский язык.`,
+    en: `"${clean}" — Polished natural English translation.`,
     ja: `「${clean}」— 自然な日本語表現に最適化されました。`,
     ko: `"${clean}" — 자연스러운 한국어 문맥으로 번역되었습니다.`,
     zh: `「${clean}」— 已为您优化为流畅自然的中文表达。`,

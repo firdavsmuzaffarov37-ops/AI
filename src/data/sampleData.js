@@ -293,6 +293,8 @@ export const INITIAL_RESEARCH_REPORTS = [
 ];
 
 export const LANGUAGES = [
+  { code: "uz", name: "O'zbekcha", native: "O'zbek tili", short: "UZ" },
+  { code: "ru", name: "Русский", native: "Русский язык", short: "RU" },
   { code: "en", name: "English", native: "English", short: "EN" },
   { code: "es", name: "Spanish", native: "Español", short: "ES" },
   { code: "fr", name: "French", native: "Français", short: "FR" },
@@ -302,7 +304,6 @@ export const LANGUAGES = [
   { code: "zh", name: "Chinese", native: "中文", short: "ZH" },
   { code: "it", name: "Italian", native: "Italiano", short: "IT" },
   { code: "pt", name: "Portuguese", native: "Português", short: "PT" },
-  { code: "ru", name: "Russian", native: "Русский", short: "RU" },
   { code: "ar", name: "Arabic", native: "العربية", short: "AR" },
   { code: "hi", name: "Hindi", native: "हिन्दी", short: "HI" },
 ];

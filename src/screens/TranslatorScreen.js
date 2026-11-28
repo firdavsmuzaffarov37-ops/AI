@@ -21,12 +21,15 @@ import { LANGUAGES } from "../data/sampleData";
 import { getCurrentTimestamp, translateText } from "../data/aiEngine";
 import { useTheme } from "../context/ThemeContext";
 import { useAppData } from "../context/AppDataContext";
+import { useLanguage } from "../context/LanguageContext";
 
 const FORMALITIES = ["Casual", "Balanced", "Formal"];
 const QUICK_PHRASES = [
+  "Assalomu alaykum, bugun sizga qanday yordam bera olaman?",
+  "Faqat gapiring, men siz uchun qaydlar yozib boraman.",
+  "Здравствуйте! Чем я могу помочь вам сегодня?",
   "Hello, how can I help you today?",
-  "Welcome to ORBYTE AI",
-  "Let's build the future of intelligent design together.",
+  "Sun'iy intellekt kelajagini birgalikda quramiz.",
 ];
 
 export default function TranslatorScreen({ route }) {
@@ -35,17 +38,18 @@ export default function TranslatorScreen({ route }) {
 
   const { theme } = useTheme();
   const { translations, addTranslation, showToast } = useAppData();
+  const { t } = useLanguage();
 
-  const [sourceLang, setSourceLang] = useState("en");
-  const [targetLang, setTargetLang] = useState("es");
+  const [sourceLang, setSourceLang] = useState("uz");
+  const [targetLang, setTargetLang] = useState("ru");
   const [formality, setFormality] = useState("Balanced");
   const [sourceText, setSourceText] = useState(
-    route?.params?.initialText || "Hello, how can I help you today?"
+    route?.params?.initialText || "Assalomu alaykum, bugun sizga qanday yordam bera olaman?"
   );
   const [result, setResult] = useState(() =>
     translateText({
-      text: route?.params?.initialText || "Hello, how can I help you today?",
-      targetLang: "es",
+      text: route?.params?.initialText || "Assalomu alaykum, bugun sizga qanday yordam bera olaman?",
+      targetLang: "ru",
       formality: "Balanced",
     })
   );
@@ -103,16 +107,16 @@ export default function TranslatorScreen({ route }) {
           <Languages size={13} color="#A78BFA" />
           <Text style={styles.badgeText}>NEURAL MULTILINGUAL ENGINE</Text>
         </View>
-        <Text style={[styles.title, { color: theme.text }]}>AI Translator</Text>
+        <Text style={[styles.title, { color: theme.text }]}>{t.translatorTitle}</Text>
         <Text style={[styles.subtitle, { color: theme.textMuted }]}>
-          Context-aware translations with natural tone control across 12+ global languages.
+          {t.translatorSub}
         </Text>
       </View>
 
       {/* Language Selector Bar */}
       <GlassCard strong padding={16} radius={22} style={{ marginBottom: 16 }}>
         <View style={styles.langSelectorBlock}>
-          <Text style={[styles.miniLabel, { color: theme.textMuted }]}>From</Text>
+          <Text style={[styles.miniLabel, { color: theme.textMuted }]}>{t.fromLang}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.langRow}>
             {LANGUAGES.map((lang) => {
               const active = sourceLang === lang.code;
@@ -170,7 +174,7 @@ export default function TranslatorScreen({ route }) {
         </View>
 
         <View style={styles.langSelectorBlock}>
-          <Text style={[styles.miniLabel, { color: theme.textMuted }]}>To</Text>
+          <Text style={[styles.miniLabel, { color: theme.textMuted }]}>{t.toLang}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.langRow}>
             {LANGUAGES.map((lang) => {
               const active = targetLang === lang.code;
@@ -205,7 +209,7 @@ export default function TranslatorScreen({ route }) {
           <TextInput
             value={sourceText}
             onChangeText={setSourceText}
-            placeholder="Type text to translate..."
+            placeholder={t.sourceText}
             placeholderTextColor={theme.textMuted}
             multiline
             style={[styles.paneInput, { color: theme.text }]}
@@ -237,7 +241,7 @@ export default function TranslatorScreen({ route }) {
           </View>
 
           <Text style={[styles.translatedOutput, { color: theme.text }]}>
-            {result.translated || "Translation will appear here instantly..."}
+            {result.translated || t.translationResult}
           </Text>
 
           {!!result.note && (
@@ -252,12 +256,12 @@ export default function TranslatorScreen({ route }) {
           <View style={styles.paneFooter}>
             <Pressable onPress={handleCopy} style={[styles.actionBtn, { backgroundColor: theme.chipBg, borderColor: theme.glassBorder }]}>
               <Copy size={14} color={theme.textSecondary} />
-              <Text style={[styles.actionBtnText, { color: theme.textSecondary }]}>Copy</Text>
+              <Text style={[styles.actionBtnText, { color: theme.textSecondary }]}>{t.copy}</Text>
             </Pressable>
 
             <Pressable onPress={handleSaveToHistory}>
               <LinearGradient colors={theme.primaryGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.saveHistBtn}>
-                <Text style={styles.saveHistText}>Save Translation</Text>
+                <Text style={styles.saveHistText}>{t.saveTranslation}</Text>
               </LinearGradient>
             </Pressable>
           </View>
@@ -265,7 +269,7 @@ export default function TranslatorScreen({ route }) {
       </View>
 
       {/* Translation History */}
-      <Text style={[styles.histTitle, { color: theme.text }]}>Recent Translations</Text>
+      <Text style={[styles.histTitle, { color: theme.text }]}>{t.recentTranslations}</Text>
       <View style={styles.histList}>
         {translations.map((item) => (
           <GlassCard key={item.id} padding={14} radius={18} style={{ marginBottom: 10 }}>

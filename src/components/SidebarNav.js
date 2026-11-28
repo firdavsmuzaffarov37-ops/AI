@@ -31,6 +31,7 @@ import OrbyteLogo from "./OrbyteLogo";
 import { useTheme } from "../context/ThemeContext";
 import { useAuth } from "../context/AuthContext";
 import { useAppData } from "../context/AppDataContext";
+import { useLanguage } from "../context/LanguageContext";
 
 const MENU_ITEMS = [
   { key: "Dashboard", label: "Dashboard", icon: LayoutGrid },
@@ -52,6 +53,7 @@ export default function SidebarNav({
 }) {
   const { theme, isDark, toggleTheme } = useTheme();
   const { user, getInitials, logout } = useAuth();
+  const { currentLang, setLanguage, t, supportedLanguages } = useLanguage();
   const {
     filteredConversations,
     searchQuery,
@@ -59,6 +61,17 @@ export default function SidebarNav({
     setActiveConversationId,
     createConversation,
   } = useAppData();
+
+  const menuItems = [
+    { key: "Dashboard", label: t.dashboard, icon: LayoutGrid },
+    { key: "Notes", label: t.smartNotes, icon: NotebookPen },
+    { key: "Chat", label: t.aiAssistant, icon: Sparkles },
+    { key: "DeepResearch", label: t.deepResearch, icon: Search },
+    { key: "ImageGenerator", label: t.imageGen, icon: ImageIcon },
+    { key: "Writer", label: t.aiWriter, icon: PenTool },
+    { key: "Translator", label: t.aiTranslator, icon: Languages },
+    { key: "Profile", label: t.profile, icon: User },
+  ];
 
   const handleOpenConversation = (convId) => {
     setActiveConversationId(convId);
@@ -140,7 +153,7 @@ export default function SidebarNav({
             <TextInput
               value={searchQuery}
               onChangeText={setSearchQuery}
-              placeholder="Search chats..."
+              placeholder={t.searchChats}
               placeholderTextColor={theme.textMuted}
               style={[styles.searchInput, { color: theme.text }]}
             />
@@ -165,10 +178,10 @@ export default function SidebarNav({
         contentContainerStyle={{ paddingBottom: 14 }}
       >
         {!collapsed && (
-          <Text style={[styles.sectionTitle, { color: theme.textMuted }]}>Menu</Text>
+          <Text style={[styles.sectionTitle, { color: theme.textMuted }]}>{t.menu}</Text>
         )}
 
-        {MENU_ITEMS.map((item) => {
+        {menuItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeRoute === item.key;
 
@@ -217,7 +230,7 @@ export default function SidebarNav({
         {!collapsed && (
           <View style={styles.recentSection}>
             <Text style={[styles.sectionTitle, { color: theme.textMuted }]}>
-              Recent Conversations
+              {t.recentConversations}
             </Text>
             {filteredConversations.slice(0, 4).map((conv) => (
               <Pressable
@@ -253,12 +266,44 @@ export default function SidebarNav({
         )}
       </ScrollView>
 
-      {/* Footer: General, Theme Toggle, Profile & Auth */}
+      {/* Footer: General, Language Switcher, Theme Toggle, Profile & Auth */}
       <View style={[styles.footer, { borderTopColor: theme.divider }]}>
         {!collapsed && (
           <Text style={[styles.sectionTitle, { color: theme.textMuted, marginBottom: 6 }]}>
-            General
+            {t.general}
           </Text>
+        )}
+
+        {/* Language Selector (UZ | RU | EN) */}
+        {!collapsed && (
+          <View style={styles.langSelectorRow}>
+            {supportedLanguages.map((l) => {
+              const active = currentLang === l.code;
+              return (
+                <Pressable
+                  key={l.code}
+                  onPress={() => setLanguage(l.code)}
+                  style={[
+                    styles.langPill,
+                    {
+                      backgroundColor: active ? "rgba(124, 58, 237, 0.35)" : theme.chipBg,
+                      borderColor: active ? "#A78BFA" : theme.glassBorder,
+                    },
+                  ]}
+                >
+                  <Text style={styles.langFlagText}>{l.flag}</Text>
+                  <Text
+                    style={[
+                      styles.langCodeText,
+                      { color: active ? "#FFFFFF" : theme.textSecondary },
+                    ]}
+                  >
+                    {l.short}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         )}
 
         <Pressable
@@ -272,7 +317,7 @@ export default function SidebarNav({
           )}
           {!collapsed && (
             <Text style={[styles.footerBtnText, { color: theme.textSecondary }]}>
-              {isDark ? "Light Mode" : "Dark Mode"}
+              {isDark ? t.lightMode : t.darkMode}
             </Text>
           )}
         </Pressable>
@@ -291,7 +336,7 @@ export default function SidebarNav({
           <Settings size={17} color={theme.textSecondary} />
           {!collapsed && (
             <Text style={[styles.footerBtnText, { color: theme.textSecondary }]}>
-              AI Settings
+              {t.aiSettings}
             </Text>
           )}
         </Pressable>
@@ -496,6 +541,30 @@ const styles = StyleSheet.create({
   footerBtnText: {
     fontSize: 13,
     fontWeight: "600",
+  },
+  langSelectorRow: {
+    flexDirection: "row",
+    gap: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 6,
+    marginBottom: 4,
+  },
+  langPill: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    paddingVertical: 6,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  langFlagText: {
+    fontSize: 13,
+  },
+  langCodeText: {
+    fontSize: 11,
+    fontWeight: "700",
   },
   userCard: {
     flexDirection: "row",

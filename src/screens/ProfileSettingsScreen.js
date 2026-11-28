@@ -27,6 +27,7 @@ import GlassCard from "../components/GlassCard";
 import { useTheme } from "../context/ThemeContext";
 import { useAuth } from "../context/AuthContext";
 import { useAppData } from "../context/AppDataContext";
+import { useLanguage } from "../context/LanguageContext";
 
 const MODELS = ["Orbyte Nova 4.0", "Orbyte Ultra Reasoner", "Orbyte Turbo Mini"];
 const CREATIVITY_LEVELS = ["Precise", "Balanced", "Creative"];
@@ -37,6 +38,7 @@ export default function ProfileSettingsScreen({ onOpenAuth }) {
 
   const { theme, isDark, setThemeMode } = useTheme();
   const { user, updateProfile, getInitials, logout } = useAuth();
+  const { currentLang, setLanguage, t, supportedLanguages } = useLanguage();
   const { conversations, notes, reports, images, aiSettings, updateAiSettings, showToast } =
     useAppData();
 
@@ -203,6 +205,60 @@ export default function ProfileSettingsScreen({ onOpenAuth }) {
                 <Text style={{ color: "#0F172A", fontWeight: "700", marginTop: 8 }}>Pearl Light</Text>
                 <Text style={{ color: "#64748B", fontSize: 11.5 }}>Frosted Daylight</Text>
               </Pressable>
+            </View>
+          </GlassCard>
+
+          {/* Interface Language Card */}
+          <GlassCard padding={20} radius={24}>
+            <Text style={[styles.cardHeading, { color: theme.text }]}>
+              {currentLang === "uz" ? "Tizim Tili" : currentLang === "ru" ? "Язык интерфейса" : "Interface Language"}
+            </Text>
+            <Text style={[styles.cardSub, { color: theme.textMuted }]}>
+              {currentLang === "uz"
+                ? "O'zbek, Rus va Ingliz tillari o'rtasida tanlang."
+                : currentLang === "ru"
+                ? "Выберите язык: узбекский, русский или английский."
+                : "Choose between Uzbek, Russian, and English."}
+            </Text>
+
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              {supportedLanguages.map((l) => {
+                const active = currentLang === l.code;
+                return (
+                  <Pressable
+                    key={l.code}
+                    onPress={() => {
+                      setLanguage(l.code);
+                      showToast(
+                        l.code === "uz"
+                          ? "Til O'zbekchaga o'zgartirildi"
+                          : l.code === "ru"
+                          ? "Язык изменен на русский"
+                          : "Language switched to English",
+                        "success"
+                      );
+                    }}
+                    style={[
+                      styles.themeOption,
+                      {
+                        backgroundColor: active
+                          ? isDark
+                            ? "rgba(124, 58, 237, 0.35)"
+                            : "rgba(99, 102, 241, 0.16)"
+                          : theme.chipBg,
+                        borderColor: active ? "#A78BFA" : theme.glassBorder,
+                        borderWidth: active ? 2 : 1,
+                        alignItems: "center",
+                      },
+                    ]}
+                  >
+                    <Text style={{ fontSize: 24 }}>{l.flag}</Text>
+                    <Text style={{ color: theme.text, fontWeight: "700", marginTop: 6, fontSize: 13 }}>
+                      {l.name}
+                    </Text>
+                  </Pressable>
+                );
+              })}
             </View>
           </GlassCard>
 

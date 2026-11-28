@@ -28,6 +28,7 @@ import { AI_FEATURES, QUICK_PROMPTS } from "../data/sampleData";
 import { useTheme } from "../context/ThemeContext";
 import { useAuth } from "../context/AuthContext";
 import { useAppData } from "../context/AppDataContext";
+import { useLanguage } from "../context/LanguageContext";
 
 export default function DashboardScreen({ navigation }) {
   const { width } = useWindowDimensions();
@@ -36,6 +37,7 @@ export default function DashboardScreen({ navigation }) {
 
   const { theme, isDark, toggleTheme } = useTheme();
   const { user, getInitials } = useAuth();
+  const { currentLang, setLanguage, t, supportedLanguages } = useLanguage();
   const {
     filteredConversations,
     searchQuery,
@@ -126,6 +128,26 @@ export default function DashboardScreen({ navigation }) {
         <View style={styles.mobileHeader}>
           <OrbyteLogo size={28} />
           <View style={styles.mobileHeaderRight}>
+            <View style={styles.topLangRow}>
+              {supportedLanguages.map((l) => (
+                <Pressable
+                  key={l.code}
+                  onPress={() => setLanguage(l.code)}
+                  style={[
+                    styles.topLangBtn,
+                    {
+                      backgroundColor: currentLang === l.code ? "rgba(124, 58, 237, 0.35)" : theme.glass,
+                      borderColor: currentLang === l.code ? "#A78BFA" : theme.glassBorder,
+                    },
+                  ]}
+                >
+                  <Text style={{ fontSize: 10, fontWeight: "700", color: currentLang === l.code ? "#FFFFFF" : theme.textMuted }}>
+                    {l.short}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
             <Pressable
               onPress={toggleTheme}
               accessibilityLabel="Toggle theme"
@@ -156,26 +178,49 @@ export default function DashboardScreen({ navigation }) {
           >
             <View style={styles.onlineDot} />
             <Text style={[styles.statusText, { color: theme.textSecondary }]}>
-              ORBYTE NOVA 4.0 · Welcome back, {user?.fullName?.split(" ")[0] || "Alex"}
+              ORBYTE NOVA 4.0 · {user?.fullName?.split(" ")[0] || "Alex"}
             </Text>
           </View>
 
-          <Pressable
-            onPress={() => {
-              createConversation();
-              navigation.navigate("Chat");
-            }}
-          >
-            <LinearGradient
-              colors={theme.primaryGradient}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={styles.newChatTopBtn}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            {/* Desktop Language Switcher */}
+            <View style={styles.topLangRow}>
+              {supportedLanguages.map((l) => (
+                <Pressable
+                  key={l.code}
+                  onPress={() => setLanguage(l.code)}
+                  style={[
+                    styles.topLangBtn,
+                    {
+                      backgroundColor: currentLang === l.code ? "rgba(124, 58, 237, 0.35)" : theme.glass,
+                      borderColor: currentLang === l.code ? "#A78BFA" : theme.glassBorder,
+                    },
+                  ]}
+                >
+                  <Text style={{ fontSize: 11, fontWeight: "700", color: currentLang === l.code ? "#FFFFFF" : theme.textMuted }}>
+                    {l.flag} {l.short}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <Pressable
+              onPress={() => {
+                createConversation();
+                navigation.navigate("Chat");
+              }}
             >
-              <Plus size={15} color="#FFFFFF" />
-              <Text style={styles.newChatTopText}>New Chat</Text>
-            </LinearGradient>
-          </Pressable>
+              <LinearGradient
+                colors={theme.primaryGradient}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={styles.newChatTopBtn}
+              >
+                <Plus size={15} color="#FFFFFF" />
+                <Text style={styles.newChatTopText}>{t.newChat}</Text>
+              </LinearGradient>
+            </Pressable>
+          </View>
         </View>
       )}
 
@@ -191,10 +236,10 @@ export default function DashboardScreen({ navigation }) {
             },
           ]}
         >
-          Just speak, I'll take notes for you.
+          {t.heroTitle}
         </Text>
         <Text style={[styles.heroSubtitle, { color: theme.textMuted }]}>
-          Hello, how can I help you today? Speak or type your thoughts below.
+          {t.heroSubtitle}
         </Text>
 
         {/* Centerpiece 3D AI Robot Illustration */}
@@ -247,10 +292,10 @@ export default function DashboardScreen({ navigation }) {
         <View style={styles.sectionHeader}>
           <View>
             <Text style={[styles.sectionTitle, { color: theme.text }]}>
-              AI Assistant Studios
+              {t.studiosTitle}
             </Text>
             <Text style={[styles.sectionSub, { color: theme.textMuted }]}>
-              Six specialized neural tools unified in one workspace
+              {t.studiosSub}
             </Text>
           </View>
         </View>
@@ -272,10 +317,10 @@ export default function DashboardScreen({ navigation }) {
         <View style={[styles.sectionHeader, isMobile && { flexDirection: "column", alignItems: "stretch", gap: 10 }]}>
           <View>
             <Text style={[styles.sectionTitle, { color: theme.text }]}>
-              Recent Conversations
+              {t.recentConversations}
             </Text>
             <Text style={[styles.sectionSub, { color: theme.textMuted }]}>
-              Continue where you left off or search across history
+              {t.heroSubtitle}
             </Text>
           </View>
 
@@ -293,7 +338,7 @@ export default function DashboardScreen({ navigation }) {
             <TextInput
               value={searchQuery}
               onChangeText={setSearchQuery}
-              placeholder="Search conversations..."
+              placeholder={t.searchChats}
               placeholderTextColor={theme.textMuted}
               style={[styles.searchInput, { color: theme.text }]}
             />
@@ -392,7 +437,18 @@ const styles = StyleSheet.create({
   mobileHeaderRight: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 8,
+  },
+  topLangRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  topLangBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    borderWidth: 1,
   },
   mobileIconBtn: {
     width: 38,
