@@ -38,8 +38,8 @@ const INITIAL_ACCOUNTS = [
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(DEFAULT_USER);
-  const [isAuthenticated, setIsAuthenticated] = useState(true);
+  const [user, setUser] = useState(null);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [accounts, setAccounts] = useState(INITIAL_ACCOUNTS);
 
   useEffect(() => {
@@ -48,9 +48,12 @@ export function AuthProvider({ children }) {
         if (!raw) return;
         const parsed = JSON.parse(raw);
         if (parsed.accounts?.length) setAccounts(parsed.accounts);
-        if (parsed.user) setUser(parsed.user);
-        if (typeof parsed.isAuthenticated === "boolean") {
-          setIsAuthenticated(parsed.isAuthenticated);
+        if (parsed.user && parsed.isAuthenticated && parsed.user?.rememberMe) {
+          setUser(parsed.user);
+          setIsAuthenticated(true);
+        } else {
+          setUser(null);
+          setIsAuthenticated(false);
         }
       })
       .catch(() => {});
