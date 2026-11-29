@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { supabase, checkSupabaseConnection } from "../services/supabase";
 
 const AUTH_STORAGE_KEY = "@orbyte_ai_auth_v2";
 
@@ -117,6 +118,15 @@ export function AuthProvider({ children }) {
     setUser(signedInUser);
     setIsAuthenticated(true);
     persist(signedInUser, true, nextAccounts);
+
+    // Asynchronously authenticate with Supabase Cloud
+    supabase.auth
+      .signInWithPassword({
+        email: signedInUser.email,
+        password: password || "password123",
+      })
+      .catch(() => {});
+
     return { ok: true, user: signedInUser };
   };
 
@@ -155,6 +165,21 @@ export function AuthProvider({ children }) {
     setUser(newUser);
     setIsAuthenticated(true);
     persist(newUser, true, nextAccounts);
+
+    // Asynchronously create Supabase Cloud user
+    supabase.auth
+      .signUp({
+        email: newUser.email,
+        password: password || "password123",
+        options: {
+          data: {
+            full_name: cleanName,
+            username: cleanUsername,
+          },
+        },
+      })
+      .catch(() => {});
+
     return { ok: true, user: newUser };
   };
 
@@ -162,6 +187,7 @@ export function AuthProvider({ children }) {
     setIsAuthenticated(false);
     setUser(null);
     persist(null, false, accounts);
+    supabase.auth.signOut().catch(() => {});
   };
 
   const updateProfile = (updates) => {
@@ -188,6 +214,8 @@ export function AuthProvider({ children }) {
       logout,
       updateProfile,
       getInitials,
+      supabase,
+      checkSupabaseConnection,
     }),
     [user, isAuthenticated, accounts]
   );
