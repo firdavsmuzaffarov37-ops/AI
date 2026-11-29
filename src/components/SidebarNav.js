@@ -108,7 +108,7 @@ export default function SidebarNav({
       {/* 1. Header: Brand + ChatGPT-style Search & Collapse controls */}
       <View style={[styles.header, collapsed && styles.headerCollapsed]}>
         <Pressable onPress={() => onNavigate("Dashboard")} style={{ flexShrink: 0 }}>
-          <OrbyteLogo size={28} compact={collapsed} />
+          <OrbyteLogo size={32} compact={collapsed} />
         </Pressable>
 
         {!collapsed ? (

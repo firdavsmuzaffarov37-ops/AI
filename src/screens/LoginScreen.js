@@ -79,7 +79,7 @@ export default function LoginScreen({ navigation }) {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.logoWrap}>
-            <OrbyteLogo size={38} />
+            <OrbyteLogo size={44} />
           </View>
 
           <GlassCard strong padding={26} radius={28} highlight style={styles.card}>
