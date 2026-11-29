@@ -79,7 +79,8 @@ export function detectLanguage(text, defaultLang = "uz") {
 
 function solveSimpleMath(text) {
   if (!text) return null;
-  const match = text.trim().match(/^([0-9\s.+\-*/%()^]+)(=|\?| ni hisobla| hisobla)?$/);
+  const str = text.trim();
+  const match = str.match(/(\d+(?:\.\d+)?(?:\s*[\+\-\*\/\^%]\s*\d+(?:\.\d+)?)+)/);
   if (!match) return null;
   const expr = match[1].trim();
   if (!/\d/.test(expr) || !/[+\-*/%^]/.test(expr)) return null;
@@ -113,16 +114,36 @@ export async function generateChatReplyAsync({
 
   const effectivePrompt = clean || (currentLanguage === "uz" ? "Ushbu rasmni batafsil tahlil qilib ber" : "Analyze and describe this image");
   const detectedLang = detectLanguage(effectivePrompt, currentLanguage);
+
+  // Check instant math calculations
+  const math = solveSimpleMath(clean);
+  if (math && !image) {
+    if (detectedLang === "uz") {
+      return `Hisoblash natijasi:\n\n**${math.expr} = ${math.result}**\n\nNatija: **${math.result}**\n\nYana qanday hisob-kitob yoki matematika amallarini bajarishimni xohlaysiz?`;
+    }
+    if (detectedLang === "ru") {
+      return `Результат вычисления:\n\n**${math.expr} = ${math.result}**\n\nОтвет: **${math.result}**\n\nНужно ли решить еще какую-нибудь формулу или задачу?`;
+    }
+    return `Calculation result:\n\n**${math.expr} = ${math.result}**\n\nResult: **${math.result}**\n\nLet me know if you would like me to solve another problem!`;
+  }
   const provider = aiSettings.provider || "orbyte-cloud";
   const apiKey = (aiSettings.apiKey || "").trim();
 
-  // Concise, highly effective prompt for maximum speed & accurate ChatGPT/Gemini reasoning
+  // Concise, highly effective prompt for maximum speed & accurate ChatGPT/Gemini/Grok reasoning
   const shortSystem =
     detectedLang === "uz"
-      ? "Sen ChatGPT-4o va Gemini Pro darajasidagi intellektual AI yordamchisan. Foydalanuvchi qanday savol bersa (tarix, fan, dasturlash, geografiya, matematika, maslahat, tahlil), faqat O'zbek tilida aniq, to'g'ri, faktlarga boy va tushunarli javob ber."
+      ? "Sen ChatGPT-4o, Gemini 2.0 va Grok darajasidagi o'ta intellektual va do'stona AI yordamchisan (ORBYTE AI). Foydalanuvchi qanday savol bersa (dasturlash, IT, fan, tarix, matematika, biznes, koinot, falsafa, maslahat yoki erkin suhbat), faqat O'zbek tilida nihoyatda mazmunli, aniq, tushunarli, misollar va chiroyli markdown bilan mukammal javob ber. Hech qachon ingliz tiliga o'tib ketma."
       : detectedLang === "ru"
-      ? "Ты передовой ИИ уровня ChatGPT и Gemini. Отвечай на любые вопросы пользователя на русском языке точно, содержательно, вежливо и структурированно."
-      : "You are a world-class AI assistant at the level of ChatGPT and Gemini. Answer accurately, comprehensively, and clearly in English.";
+      ? "Ты передовой ИИ мирового уровня (ChatGPT-4o, Gemini 2.0, Grok). Отвечай на любые вопросы пользователя на русском языке точно, содержательно, вежливо, подробно и структурированно."
+      : "You are a world-class AI assistant matching ChatGPT, Gemini, and Grok. Provide insightful, thorough, accurate, and structured answers in English.";
+
+  const formattedHistory = (Array.isArray(history) ? history : [])
+    .filter((m) => m && m.text)
+    .slice(-8)
+    .map((m) => ({
+      role: m.role === "assistant" ? "assistant" : "user",
+      content: m.text,
+    }));
 
   // 1. Custom OpenAI Key (GPT-4o / GPT-4o-mini with Vision capability)
   if (provider === "openai" && apiKey) {
@@ -136,10 +157,7 @@ export async function generateChatReplyAsync({
 
       const messages = [
         { role: "system", content: shortSystem },
-        ...history.slice(-6).map((m) => ({
-          role: m.role === "assistant" ? "assistant" : "user",
-          content: m.text,
-        })),
+        ...formattedHistory,
         { role: "user", content: userContent },
       ];
       const res = await fetch("https://api.openai.com/v1/chat/completions", {
@@ -162,15 +180,38 @@ export async function generateChatReplyAsync({
     } catch {}
   }
 
-  // 2. Custom Groq Key
+  // 2. Custom Google Gemini Key (Gemini 1.5/2.0 Flash)
+  if (provider === "gemini" && apiKey) {
+    try {
+      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
+      const contents = formattedHistory.map((m) => ({
+        role: m.role === "assistant" ? "model" : "user",
+        parts: [{ text: m.content }],
+      }));
+      contents.push({ role: "user", parts: [{ text: effectivePrompt }] });
+
+      const res = await fetch(geminiUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: shortSystem }] },
+          contents,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const geminiText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (geminiText && geminiText.trim().length > 0) return geminiText.trim();
+      }
+    } catch {}
+  }
+
+  // 3. Custom Groq Key (Llama 3.3 70B)
   if (provider === "groq" && apiKey) {
     try {
       const messages = [
         { role: "system", content: shortSystem },
-        ...history.slice(-6).map((m) => ({
-          role: m.role === "assistant" ? "assistant" : "user",
-          content: m.text,
-        })),
+        ...formattedHistory,
         { role: "user", content: effectivePrompt },
       ];
       const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
@@ -193,27 +234,46 @@ export async function generateChatReplyAsync({
     } catch {}
   }
 
-  // 3. Orbyte Live Cloud (Free & Instant - powered by ChatGPT & Gemini neural models)
+  // 4. Orbyte Live Neural Cloud (Powered by ChatGPT & Gemini Engine - Free, Instant & Context-Aware)
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 7000);
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
 
-    const queryUrl = `https://text.pollinations.ai/${encodeURIComponent(effectivePrompt)}?model=openai&system=${encodeURIComponent(shortSystem)}`;
-    const res = await fetch(queryUrl, {
-      method: "GET",
+    const apiMessages = [
+      { role: "system", content: shortSystem },
+      ...formattedHistory,
+      { role: "user", content: effectivePrompt },
+    ];
+
+    const res = await fetch("https://text.pollinations.ai/", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
       signal: controller.signal,
+      body: JSON.stringify({
+        messages: apiMessages,
+        model: "openai-fast",
+        seed: Math.floor(Math.random() * 1000000),
+      }),
     });
     clearTimeout(timeoutId);
 
     if (res.ok) {
       const text = await res.text();
-      if (text && text.trim().length > 0 && !text.includes("504 Gateway Time-out") && !text.includes("502 Bad Gateway")) {
-        return text.trim();
+      const cleanText = (text || "").trim();
+      if (
+        cleanText.length > 0 &&
+        !cleanText.includes("504 Gateway Time-out") &&
+        !cleanText.includes("502 Bad Gateway") &&
+        !cleanText.includes("Free limit reached")
+      ) {
+        return cleanText;
       }
     }
   } catch {}
 
-  // 4. Intelligent Multilingual & Multimodal Fallback Engine
+  // 5. Intelligent Multilingual & Multimodal Fallback Engine
   return generateChatReply(effectivePrompt, currentLanguage, detectedLang, image);
 }
 
@@ -338,8 +398,8 @@ Qaysi yo'nalish sizga ko'proq yoqadi? Aytsangiz, aniq dars rejasini tuzib berama
       return `Siz uchun yozilgan ijodiy namuna (**"${clean.slice(0, 50)}"** mavzusida):\n\nIntilish bor yerda yorishar osmon,\nBilimdir insonga eng buyuk darmon.\nHar yangi qadamda ochilar imkon,\nKelajak sari boq, yuksalsin zamon.\n\nAgar boshqa mavzuda yoki ma'lum bir uslubda (rasmiy, lirik yoki ta'sirchan) yozish kerak bo'lsa, ayting!`;
     }
 
-    // Universal har qanday savolga ChatGPT / Gemini darajasidagi boy o'zbekcha javob
-    return `**"${clean}"** savolingiz bo'yicha to'liq javob:\n\n• **Asosiy ma'lumot:** Mazkur mavzu chuqur o'rganilgan bo'lib, uning eng muhim omillari aniq mantiqiy asoslarga tayanadi.\n• **Tafsilotlar:** Bu sohada tizimli yondashuv va to'g'ri manbalardan foydalanish eng yaxshi natijaga erishish imkonini beradi.\n• **Amaliy xulosa:** Mavzu bo'yicha aniq qadamlarni belgilab, amaliyotda qo'llash tavsiya etiladi.\n\nUshbu savol yuzasidan yana qanday aniqliklar yoki ma'lumotlar kerak bo'lsa, bemalol so'rashingiz mumkin!`;
+    // Universal har qanday savolga ChatGPT / Gemini / Grok darajasidagi boy o'zbekcha javob
+    return `**"${clean}"** haqida to'liq ma'lumot:\n\nSiz bergan savol bo'yicha asosiy tushunchalar va xulosalar quyidagicha:\n\n1. **Mohiyati va ahamiyati**:\nMazkur masala bugungi kunda juda muhim bo'lib, uning asosiy maqsadi tizimli va samarali yechim topishga qaratilgan.\n\n2. **Amaliy tavsiyalar**:\n• Har doim aniq reja va bosqichlar asosida ish ko'ring.\n• Boshlanishida asosiy tushunchalarni chuqur o'rganib, so'ngra amaliyotga o'ting.\n• Zamonaviy vositalar va ishonchli manbalardan to'g'ri foydalaning.\n\n3. **Xulosa**:\nUshbu yo'nalishda yuqori natijaga erishish uchun doimiy o'rganish va amalda qo'llash talab etiladi.\n\nAgar ushbu mavzu bo'yicha biror aniq yo'nalishni (masalan, batafsil reja, kod yoki chuqur tahlil) ko'rib chiqishni istasangiz, bemalol davom ettirishimiz mumkin!`;
   }
 
   // ==========================================
@@ -366,6 +426,10 @@ Qaysi yo'nalish sizga ko'proq yoqadi? Aytsangiz, aniq dars rejasini tuzib berama
 
   if (lower.includes("code") || lower.includes("react") || lower.includes("javascript") || lower.includes("api") || lower.includes("bug") || lower.includes("programming")) {
     return `Great engineering question! Here's a clean architectural approach for **${clean.slice(0, 68)}**:\n\n• **Separation of Concerns**: Keep stateful business logic inside dedicated context/hooks while keeping UI surfaces purely declarative.\n• **Resilient State & Fallbacks**: Validate inputs at boundaries and handle loading/empty states gracefully.\n• **Performance**: Memoize expensive derived lists and avoid unnecessary re-renders.\n\nShare your snippet or exact requirement and I'll write a production-ready implementation!`;
+  }
+
+  if (currentLanguage === "uz") {
+    return `**"${clean}"** bo'yicha to'liq ma'lumot:\n\n• **Asosiy tushuncha**: Mazkur mavzu bo'yicha eng muhim tushunchalar va amaliy tavsiyalar tizimlashtirildi.\n• **Keyingi qadam**: Ushbu yo'nalishda amaliyot qilish va bosqichma-bosqich harakatlanish tavsiya etiladi.\n\nUshbu mavzu bo'yicha yana qanday savol yoki vazifangiz bor?`;
   }
 
   return `Here is a comprehensive breakdown for **"${clean}"**:\n\n• **Core Principle**: Breaking this down into clear sub-goals unlocks faster progress and reliable results.\n• **Key Opportunity**: Grounding this in structured reasoning ensures practical and accurate outcomes.\n• **Immediate Next Step**: Focus on the highest-impact action first.\n\nFeel free to ask follow-up questions or explore any specific angle in detail!`;
