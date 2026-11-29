@@ -107,49 +107,6 @@ export default function LoginScreen({ navigation }) {
               </View>
             )}
 
-            {/* Quick Demo Switcher Pills */}
-            <View style={{ marginBottom: 14 }}>
-              <Text style={[styles.label, { color: theme.textMuted, fontSize: 11, marginBottom: 6 }]}>
-                TEZKOR HISOBNI TANLASH:
-              </Text>
-              <View style={{ flexDirection: "row", gap: 8 }}>
-                {[
-                  { name: "Firdavs", val: "firdavs" },
-                  { name: "Ali", val: "ali" },
-                ].map((item) => {
-                  const active = email.toLowerCase() === item.val;
-                  return (
-                    <Pressable
-                      key={item.val}
-                      onPress={() => {
-                        setEmail(item.val);
-                        setPassword("password123");
-                      }}
-                      style={{
-                        paddingHorizontal: 14,
-                        paddingVertical: 6,
-                        borderRadius: 12,
-                        backgroundColor: active
-                          ? "rgba(124, 58, 237, 0.35)"
-                          : theme.chipBg,
-                        borderColor: active ? "#A78BFA" : theme.glassBorder,
-                        borderWidth: 1,
-                      }}
-                    >
-                      <Text
-                        style={{
-                          color: active ? "#FFFFFF" : theme.textSecondary,
-                          fontSize: 12,
-                          fontWeight: "700",
-                        }}
-                      >
-                        👤 {item.name}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
 
             {/* Email or Username Input */}
             <Text style={[styles.label, { color: theme.textSecondary }]}>Email yoki Foydalanuvchi nomi</Text>
@@ -163,7 +120,7 @@ export default function LoginScreen({ navigation }) {
               <TextInput
                 value={email}
                 onChangeText={setEmail}
-                placeholder="firdavs, ali yoki sizning email"
+                placeholder="Ismingiz yoki emailingizni kiriting"
                 placeholderTextColor={theme.textMuted}
                 autoCapitalize="none"
                 style={[styles.input, { color: theme.text }]}
