@@ -33,8 +33,8 @@ export default function LoginScreen({ navigation }) {
   const { login } = useAuth();
   const { showToast } = useAppData();
 
-  const [email, setEmail] = useState("firdavs");
-  const [password, setPassword] = useState("password123");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
@@ -45,13 +45,21 @@ export default function LoginScreen({ navigation }) {
 
   const handleLogin = () => {
     setError("");
-    const res = login({ email, password, rememberMe });
+    const cleanEmail = (email || "").trim();
+    if (!cleanEmail) {
+      setError("Iltimos, ismingiz yoki emailingizni kiriting.");
+      return;
+    }
+    if (!password) {
+      setError("Iltimos, parolingizni kiriting.");
+      return;
+    }
+    const res = login({ email: cleanEmail, password, rememberMe });
     if (!res.ok) {
       setError(res.error);
       return;
     }
     showToast(`Xush kelibsiz, ${res.user.fullName}!`, "success");
-    navigation.navigate("Dashboard");
   };
 
   const handleResetPassword = () => {

@@ -47,7 +47,9 @@ export default function RootNavigator() {
 
   useEffect(() => {
     if (!isAuthenticated) {
-      navigateTo("Login");
+      setActiveRoute("Login");
+    } else {
+      setActiveRoute("Dashboard");
     }
   }, [isAuthenticated]);
 
@@ -63,13 +65,13 @@ export default function RootNavigator() {
     },
   };
 
-  const isAuthPage = AUTH_ROUTES.includes(activeRoute);
+  const isAuthPage = !isAuthenticated || AUTH_ROUTES.includes(activeRoute);
 
   return (
     <AuroraBackground>
       <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
         <View style={[styles.shell, isDesktopOrTablet && styles.shellRow]}>
-          {/* Collapsible Glass Sidebar on Desktop & Tablet */}
+          {/* Collapsible Glass Sidebar on Desktop & Tablet (only shown when authenticated) */}
           {isDesktopOrTablet && !isAuthPage && (
             <SidebarNav
               activeRoute={activeRoute}
@@ -91,35 +93,41 @@ export default function RootNavigator() {
               }}
             >
               <Stack.Navigator
-                initialRouteName={isAuthenticated ? "Dashboard" : "Login"}
                 screenOptions={{
                   headerShown: false,
                   animation: "fade",
                   contentStyle: { backgroundColor: "transparent" },
                 }}
               >
-                <Stack.Screen name="Dashboard" component={DashboardScreen} />
-                <Stack.Screen name="Chat" component={ChatScreen} />
-                <Stack.Screen name="DeepResearch" component={DeepResearchScreen} />
-                <Stack.Screen name="ImageGenerator" component={ImageGeneratorScreen} />
-                <Stack.Screen name="Notes" component={NotesScreen} />
-                <Stack.Screen name="Writer" component={WriterScreen} />
-                <Stack.Screen name="Translator" component={TranslatorScreen} />
-                <Stack.Screen name="Profile">
-                  {(props) => (
-                    <ProfileSettingsScreen
-                      {...props}
-                      onOpenAuth={(target = "Login") => navigateTo(target)}
-                    />
-                  )}
-                </Stack.Screen>
-                <Stack.Screen name="Login" component={LoginScreen} />
-                <Stack.Screen name="Register" component={RegisterScreen} />
+                {!isAuthenticated ? (
+                  <>
+                    <Stack.Screen name="Login" component={LoginScreen} />
+                    <Stack.Screen name="Register" component={RegisterScreen} />
+                  </>
+                ) : (
+                  <>
+                    <Stack.Screen name="Dashboard" component={DashboardScreen} />
+                    <Stack.Screen name="Chat" component={ChatScreen} />
+                    <Stack.Screen name="DeepResearch" component={DeepResearchScreen} />
+                    <Stack.Screen name="ImageGenerator" component={ImageGeneratorScreen} />
+                    <Stack.Screen name="Notes" component={NotesScreen} />
+                    <Stack.Screen name="Writer" component={WriterScreen} />
+                    <Stack.Screen name="Translator" component={TranslatorScreen} />
+                    <Stack.Screen name="Profile">
+                      {(props) => (
+                        <ProfileSettingsScreen
+                          {...props}
+                          onOpenAuth={(target = "Login") => navigateTo(target)}
+                        />
+                      )}
+                    </Stack.Screen>
+                  </>
+                )}
               </Stack.Navigator>
             </NavigationContainer>
           </View>
 
-          {/* Responsive Floating Bottom Navigation on Mobile */}
+          {/* Responsive Floating Bottom Navigation on Mobile (only shown when authenticated) */}
           {!isDesktopOrTablet && !isAuthPage && (
             <MobileBottomNav
               activeRoute={activeRoute}
