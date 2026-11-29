@@ -196,8 +196,8 @@ export function AppDataProvider({ children }) {
       const clean = (text || "").trim();
       if (!clean && !attachedImage) return null;
 
-      let convId = targetConvId || activeConversationId;
-      const exists = conversations.some((c) => c.id === convId);
+      const convId = targetConvId || activeConversationId || `conv-${Date.now()}`;
+      setActiveConversationId(convId);
 
       const userMsg = {
         id: `m-u-${Date.now()}`,
@@ -207,44 +207,47 @@ export function AppDataProvider({ children }) {
         timestamp: getCurrentTimestamp(),
       };
 
-      let historyMessages = [];
+      let historyMessages = [userMsg];
 
-      if (!exists) {
-        convId = `conv-${Date.now()}`;
-        const freshTitle = clean
-          ? clean.slice(0, 40) + (clean.length > 40 ? "…" : "")
-          : (currentLang === "uz" ? "Rasm tahlili" : "Image Analysis");
-        const freshConv = {
-          id: convId,
-          title: freshTitle,
-          category: "AI Chat",
-          updatedAt: "Just now",
-          messages: [userMsg],
-        };
-        historyMessages = [userMsg];
-        setConversations((prev) => [freshConv, ...prev]);
-        setActiveConversationId(convId);
-      } else {
-        setConversations((prev) =>
-          prev.map((c) => {
-            if (c.id !== convId) return c;
-            historyMessages = [...c.messages, userMsg];
-            const isDefaultTitle =
-              c.title === "New Conversation" ||
-              c.title === "Yangi suhbat" ||
-              c.title === "Новый чат";
-            const updatedTitle = isDefaultTitle
-              ? (clean ? clean.slice(0, 40) + (clean.length > 40 ? "…" : "") : (currentLang === "uz" ? "Rasm tahlili" : "Image Analysis"))
-              : c.title;
-            return {
-              ...c,
-              title: updatedTitle,
-              updatedAt: "Just now",
-              messages: historyMessages,
-            };
-          })
-        );
-      }
+      setConversations((prev) => {
+        const safePrev = Array.isArray(prev) ? prev : [];
+        const existsInPrev = safePrev.some((c) => c.id === convId);
+
+        if (!existsInPrev) {
+          const freshTitle = clean
+            ? clean.slice(0, 40) + (clean.length > 40 ? "…" : "")
+            : (currentLang === "uz" ? "Rasm tahlili" : "Image Analysis");
+          const freshConv = {
+            id: convId,
+            title: freshTitle,
+            category: "AI Chat",
+            updatedAt: "Just now",
+            messages: [userMsg],
+          };
+          historyMessages = [userMsg];
+          return [freshConv, ...safePrev];
+        }
+
+        return safePrev.map((c) => {
+          if (c.id !== convId) return c;
+          const oldMsgs = Array.isArray(c.messages) ? c.messages : [];
+          historyMessages = [...oldMsgs, userMsg];
+          const isDefaultTitle =
+            !c.title ||
+            c.title === "New Conversation" ||
+            c.title === "Yangi suhbat" ||
+            c.title === "Новый чат";
+          const updatedTitle = isDefaultTitle
+            ? (clean ? clean.slice(0, 40) + (clean.length > 40 ? "…" : "") : (currentLang === "uz" ? "Rasm tahlili" : "Image Analysis"))
+            : c.title;
+          return {
+            ...c,
+            title: updatedTitle,
+            updatedAt: "Just now",
+            messages: historyMessages,
+          };
+        });
+      });
 
       setIsTyping(true);
       try {
@@ -263,13 +266,18 @@ export function AppDataProvider({ children }) {
           timestamp: getCurrentTimestamp(),
         };
 
-        setConversations((prev) =>
-          prev.map((c) =>
-            c.id === convId
-              ? { ...c, updatedAt: "Just now", messages: [...c.messages, aiMsg] }
-              : c
-          )
-        );
+        setConversations((prev) => {
+          const safePrev = Array.isArray(prev) ? prev : [];
+          return safePrev.map((c) => {
+            if (c.id !== convId) return c;
+            const msgs = Array.isArray(c.messages) ? c.messages : [];
+            return {
+              ...c,
+              updatedAt: "Just now",
+              messages: [...msgs, aiMsg],
+            };
+          });
+        });
       } catch (err) {
         const fallback = generateChatReply(clean, currentLang, null, attachedImage);
         const aiMsg = {
@@ -278,20 +286,25 @@ export function AppDataProvider({ children }) {
           text: fallback,
           timestamp: getCurrentTimestamp(),
         };
-        setConversations((prev) =>
-          prev.map((c) =>
-            c.id === convId
-              ? { ...c, updatedAt: "Just now", messages: [...c.messages, aiMsg] }
-              : c
-          )
-        );
+        setConversations((prev) => {
+          const safePrev = Array.isArray(prev) ? prev : [];
+          return safePrev.map((c) => {
+            if (c.id !== convId) return c;
+            const msgs = Array.isArray(c.messages) ? c.messages : [];
+            return {
+              ...c,
+              updatedAt: "Just now",
+              messages: [...msgs, aiMsg],
+            };
+          });
+        });
       } finally {
         setIsTyping(false);
       }
 
       return convId;
     },
-    [activeConversationId, conversations, aiSettings]
+    [activeConversationId, aiSettings]
   );
 
   const deleteConversation = useCallback(

@@ -1,5 +1,5 @@
-import React, { useEffect } from "react";
-import { Platform } from "react-native";
+import React, { Component, useEffect } from "react";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ThemeProvider, useTheme } from "./src/context/ThemeContext";
@@ -8,6 +8,109 @@ import { AppDataProvider } from "./src/context/AppDataContext";
 import { LanguageProvider } from "./src/context/LanguageContext";
 import RootNavigator from "./src/navigation/RootNavigator";
 import ToastNotification from "./src/components/ToastNotification";
+
+class ErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error, errorInfo) {
+    console.error("ORBYTE AI ErrorBoundary caught:", error, errorInfo);
+  }
+
+  handleReload = () => {
+    if (Platform.OS === "web" && typeof window !== "undefined") {
+      window.location.reload();
+    } else {
+      this.setState({ hasError: false, error: null });
+    }
+  };
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <View style={errorStyles.container}>
+          <View style={errorStyles.card}>
+            <View style={errorStyles.iconWrap}>
+              <Text style={errorStyles.icon}>✦</Text>
+            </View>
+            <Text style={errorStyles.title}>ORBYTE AI</Text>
+            <Text style={errorStyles.subtitle}>
+              Ilovada kutilmagan render xatoligi aniqlandi. Ma'lumotlaringiz xavfsiz saqlangan. Ilovani qayta yuklash orqali suhbatni davom ettirishingiz mumkin.
+            </Text>
+            <Pressable onPress={this.handleReload} style={errorStyles.btn}>
+              <Text style={errorStyles.btnText}>Qayta yuklash</Text>
+            </Pressable>
+          </View>
+        </View>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const errorStyles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: "#050816",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+  },
+  card: {
+    maxWidth: 440,
+    width: "100%",
+    backgroundColor: "rgba(255, 255, 255, 0.05)",
+    borderWidth: 1,
+    borderColor: "rgba(139, 92, 246, 0.3)",
+    borderRadius: 24,
+    padding: 32,
+    alignItems: "center",
+  },
+  iconWrap: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: "rgba(139, 92, 246, 0.2)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 16,
+  },
+  icon: {
+    fontSize: 24,
+    color: "#C4B5FD",
+  },
+  title: {
+    fontSize: 20,
+    fontWeight: "700",
+    color: "#FFFFFF",
+    marginBottom: 10,
+    textAlign: "center",
+  },
+  subtitle: {
+    fontSize: 14,
+    color: "#94A3B8",
+    textAlign: "center",
+    lineHeight: 22,
+    marginBottom: 24,
+  },
+  btn: {
+    backgroundColor: "#6366F1",
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderRadius: 14,
+  },
+  btnText: {
+    color: "#FFFFFF",
+    fontWeight: "600",
+    fontSize: 14,
+  },
+});
 
 const WEB_GLOBAL_STYLES = `
   html, body, #root {
@@ -85,7 +188,9 @@ export default function App() {
         <AuthProvider>
           <AppDataProvider>
             <LanguageProvider>
-              <AppShell />
+              <ErrorBoundary>
+                <AppShell />
+              </ErrorBoundary>
             </LanguageProvider>
           </AppDataProvider>
         </AuthProvider>

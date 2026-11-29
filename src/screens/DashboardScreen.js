@@ -93,8 +93,7 @@ export default function DashboardScreen({ navigation }) {
       return;
     }
 
-    const convTitle = clean || (currentLang === "uz" ? "Rasm tahlili" : "Image Analysis");
-    const convId = createConversation(convTitle, currentLang);
+    const convId = `conv-${Date.now()}`;
     sendMessage(clean, convId, currentLang, imagePayload);
     navigation.navigate("Chat");
   };
@@ -348,7 +347,8 @@ export default function DashboardScreen({ navigation }) {
 
         <View style={styles.recentGrid}>
           {filteredConversations.map((conv) => {
-            const lastMsg = conv.messages[conv.messages.length - 1];
+            const msgs = Array.isArray(conv.messages) ? conv.messages : [];
+            const lastMsg = msgs.length > 0 ? msgs[msgs.length - 1] : null;
             return (
               <View
                 key={conv.id}
@@ -367,18 +367,18 @@ export default function DashboardScreen({ navigation }) {
                       ]}
                     >
                       <MessageSquare size={11} color="#A5B4FC" />
-                      <Text style={styles.convCategoryText}>{conv.category}</Text>
+                      <Text style={styles.convCategoryText}>{conv.category || "AI Chat"}</Text>
                     </View>
                     <View style={styles.convTimeRow}>
                       <Clock size={12} color={theme.textMuted} />
                       <Text style={[styles.convTime, { color: theme.textMuted }]}>
-                        {conv.updatedAt}
+                        {conv.updatedAt || "Just now"}
                       </Text>
                     </View>
                   </View>
 
                   <Text style={[styles.convTitle, { color: theme.text }]} numberOfLines={1}>
-                    {conv.title}
+                    {conv.title || "Untitled"}
                   </Text>
                   <Text
                     style={[styles.convPreview, { color: theme.textMuted }]}
@@ -389,7 +389,7 @@ export default function DashboardScreen({ navigation }) {
 
                   <View style={styles.convFooter}>
                     <Text style={[styles.convMeta, { color: theme.textMuted }]}>
-                      {conv.messages.length} messages
+                      {msgs.length} messages
                     </Text>
                     <View style={styles.resumeRow}>
                       <Text style={[styles.resumeText, { color: isDark ? "#C4B5FD" : theme.accent }]}>

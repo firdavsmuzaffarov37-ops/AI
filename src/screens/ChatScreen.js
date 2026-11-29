@@ -78,7 +78,7 @@ export default function ChatScreen({ navigation }) {
     setTimeout(() => {
       scrollRef.current?.scrollToEnd({ animated: true });
     }, 120);
-  }, [activeConversation?.messages?.length, isTyping]);
+  }, [(activeConversation?.messages || []).length, isTyping]);
 
   const handleSend = (text, imagePayload = null) => {
     const clean = (text || "").trim();
@@ -193,7 +193,7 @@ export default function ChatScreen({ navigation }) {
                   {conv.title}
                 </Text>
                 <Text style={[styles.historyItemMeta, { color: theme.textMuted }]}>
-                  {conv.updatedAt} · {conv.messages.length} msgs
+                  {conv.updatedAt || "Just now"} · {Array.isArray(conv.messages) ? conv.messages.length : 0} msgs
                 </Text>
               </View>
               <Pressable
@@ -251,7 +251,7 @@ export default function ChatScreen({ navigation }) {
                 <View style={styles.modelRow}>
                   <Sparkles size={11} color="#A78BFA" />
                   <Text style={[styles.modelText, { color: theme.textMuted }]}>
-                    {aiSettings.model} · Encrypted Session
+                    {(aiSettings && aiSettings.model) || "Orbyte Nova 4.0"} · Encrypted Session
                   </Text>
                 </View>
               </View>

@@ -17,10 +17,8 @@ import {
   Eye,
   EyeOff,
   Lock,
-  LogIn,
   Mail,
   Sparkles,
-  UserPlus,
   X,
 } from "lucide-react-native";
 import AuroraBackground from "../components/AuroraBackground";
