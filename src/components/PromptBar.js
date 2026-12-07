@@ -1,7 +1,8 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Animated,
   Image,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -21,8 +22,10 @@ import {
   NotebookPen,
   Paperclip,
   PenTool,
+  RefreshCw,
   Search,
   Sparkles,
+  X,
 } from "lucide-react-native";
 import { useTheme } from "../context/ThemeContext";
 import { useAppData } from "../context/AppDataContext";
@@ -50,8 +53,13 @@ export default function PromptBar({
   const [isListening, setIsListening] = useState(false);
   const [attachedFile, setAttachedFile] = useState(null);
   const [attachedImage, setAttachedImage] = useState(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraError, setCameraError] = useState("");
+  const [cameraReady, setCameraReady] = useState(false);
+  const [facingMode, setFacingMode] = useState("user");
   const fileInputRef = useRef(null);
-  const cameraInputRef = useRef(null);
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const recognitionRef = useRef(null);
 
@@ -63,6 +71,94 @@ export default function PromptBar({
     { id: "research", label: t.deepResearchChip || "Deep Research", icon: Search, route: "DeepResearch" },
     { id: "image", label: t.makeImageChip || "Make an image", icon: ImageIcon, route: "ImageGenerator" },
   ];
+
+  const stopCameraStream = useCallback(() => {
+    if (streamRef.current) {
+      try {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+      } catch {}
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      try {
+        videoRef.current.srcObject = null;
+      } catch {}
+    }
+    setCameraReady(false);
+  }, []);
+
+  const closeCameraModal = useCallback(() => {
+    stopCameraStream();
+    setCameraOpen(false);
+    setCameraError("");
+  }, [stopCameraStream]);
+
+  useEffect(() => {
+    if (!cameraOpen || Platform.OS !== "web") return;
+    let cancelled = false;
+
+    const openWebcam = async () => {
+      stopCameraStream();
+      setCameraError("");
+      setCameraReady(false);
+
+      if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+        setCameraError(
+          language === "uz"
+            ? "Ushbu brauzerda kamera qo'llab-quvvatlanmaydi (HTTPS yoki localhost talab qilinadi)."
+            : language === "ru"
+            ? "Камера не поддерживается в этом браузере (требуется HTTPS или localhost)."
+            : "Camera is not supported in this browser (requires HTTPS or localhost)."
+        );
+        return;
+      }
+
+      try {
+        let stream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: false,
+          });
+        } catch {
+          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        }
+
+        if (cancelled) {
+          stream.getTracks().forEach((tr) => tr.stop());
+          return;
+        }
+
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          videoRef.current.play().catch(() => {});
+        }
+        setCameraReady(true);
+      } catch (err) {
+        if (cancelled) return;
+        const msg =
+          err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError"
+            ? language === "uz"
+              ? "Kameraga ruxsat berilmadi. Brauzer manzil satridan kamera ruxsatini yoqing."
+              : language === "ru"
+              ? "Доступ к камере запрещен. Разрешите доступ в настройках браузера."
+              : "Camera permission denied. Please allow camera access in your browser."
+            : language === "uz"
+            ? "Qurilmangizda kamera topilmadi yoki boshqa dastur tomonidan band qilingan."
+            : language === "ru"
+            ? "Камера не найдена или используется другим приложением."
+            : "No camera detected or it is currently in use by another app.";
+        setCameraError(msg);
+      }
+    };
+
+    openWebcam();
+    return () => {
+      cancelled = true;
+      stopCameraStream();
+    };
+  }, [cameraOpen, facingMode, language, stopCameraStream]);
 
   const handlePickImage = () => {
     if (Platform.OS === "web" && fileInputRef.current) {
@@ -78,11 +174,47 @@ export default function PromptBar({
   };
 
   const handleCaptureCamera = () => {
-    if (Platform.OS === "web" && cameraInputRef.current) {
-      cameraInputRef.current.click();
+    if (Platform.OS === "web") {
+      setCameraError("");
+      setCameraOpen(true);
     } else {
       handlePickImage();
     }
+  };
+
+  const handleTakeSnapshot = () => {
+    if (Platform.OS !== "web" || !videoRef.current || typeof document === "undefined") return;
+    const video = videoRef.current;
+    const width = video.videoWidth || 1280;
+    const height = video.videoHeight || 720;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    if (facingMode === "user") {
+      ctx.translate(width, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(video, 0, 0, width, height);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
+    const approxKb = Math.max(1, Math.round((dataUrl.length * 3) / 4 / 1024));
+
+    setAttachedImage({
+      uri: dataUrl,
+      name: `camera_${Date.now()}.jpg`,
+      size: `${approxKb} KB`,
+    });
+    closeCameraModal();
+    showToast(
+      language === "uz"
+        ? "Kamera orqali rasm muvaffaqiyatli olindi!"
+        : language === "ru"
+        ? "Снимок с камеры успешно сделан!"
+        : "Photo captured from camera!",
+      "success"
+    );
   };
 
   const handleFileChange = (e) => {
@@ -98,6 +230,7 @@ export default function PromptBar({
       showToast(language === "uz" ? "Rasm muvaffaqiyatli tanlandi" : "Image attached successfully", "success");
     };
     reader.readAsDataURL(file);
+    if (e.target) e.target.value = "";
   };
 
   useEffect(() => {
@@ -362,25 +495,158 @@ export default function PromptBar({
         </Pressable>
       </View>
 
-      {/* Hidden File Inputs for Image Pick & Camera Capture */}
+      {/* Hidden File Input for Gallery / Image Pick */}
       {Platform.OS === "web" && (
-        <>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            style={{ display: "none" }}
-            onChange={handleFileChange}
-          />
-          <input
-            ref={cameraInputRef}
-            type="file"
-            accept="image/*"
-            capture="environment"
-            style={{ display: "none" }}
-            onChange={handleFileChange}
-          />
-        </>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          style={{ display: "none" }}
+          onChange={handleFileChange}
+        />
+      )}
+
+      {/* Live Webcam Capture Modal (Web) */}
+      {Platform.OS === "web" && (
+        <Modal
+          visible={cameraOpen}
+          transparent
+          animationType="fade"
+          onRequestClose={closeCameraModal}
+        >
+          <Pressable style={styles.cameraBackdrop} onPress={closeCameraModal}>
+            <Pressable
+              onPress={(e) => e.stopPropagation()}
+              style={[
+                styles.cameraCard,
+                {
+                  backgroundColor: isDark ? "#0D132E" : "#FFFFFF",
+                  borderColor: theme.glassBorderStrong,
+                },
+              ]}
+            >
+              <View style={styles.cameraHeader}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <Camera size={18} color="#A78BFA" />
+                  <Text style={[styles.cameraTitle, { color: theme.text }]}>
+                    {language === "uz"
+                      ? "Kamera — Rasmga olish"
+                      : language === "ru"
+                      ? "Камера — Сделать фото"
+                      : "Camera — Take Photo"}
+                  </Text>
+                </View>
+
+                <Pressable
+                  onPress={closeCameraModal}
+                  accessibilityLabel="Close camera"
+                  style={[styles.cameraCloseBtn, { backgroundColor: theme.chipBg }]}
+                >
+                  <X size={16} color={theme.textSecondary} />
+                </Pressable>
+              </View>
+
+              <View style={styles.cameraViewport}>
+                {cameraError ? (
+                  <View style={styles.cameraErrorWrap}>
+                    <Camera size={36} color="#94A3B8" />
+                    <Text style={styles.cameraErrorText}>{cameraError}</Text>
+                    <Pressable
+                      onPress={() => {
+                        closeCameraModal();
+                        handlePickImage();
+                      }}
+                      style={styles.cameraFallbackBtn}
+                    >
+                      <ImageIcon size={15} color="#FFFFFF" />
+                      <Text style={styles.cameraFallbackBtnText}>
+                        {language === "uz"
+                          ? "Galereyadan rasm tanlash"
+                          : language === "ru"
+                          ? "Выбрать из галереи"
+                          : "Choose from Gallery"}
+                      </Text>
+                    </Pressable>
+                  </View>
+                ) : (
+                  <>
+                    <video
+                      ref={videoRef}
+                      autoPlay
+                      playsInline
+                      muted
+                      style={{
+                        width: "100%",
+                        height: "100%",
+                        objectFit: "cover",
+                        transform: facingMode === "user" ? "scaleX(-1)" : "none",
+                        display: "block",
+                      }}
+                    />
+                    {!cameraReady && (
+                      <View style={styles.cameraLoadingOverlay}>
+                        <Text style={{ color: "#E2E8F0", fontSize: 13, fontWeight: "600" }}>
+                          {language === "uz"
+                            ? "Kamera ishga tushirilmoqda..."
+                            : language === "ru"
+                            ? "Запуск камеры..."
+                            : "Starting camera..."}
+                        </Text>
+                      </View>
+                    )}
+                  </>
+                )}
+              </View>
+
+              {!cameraError && (
+                <View style={styles.cameraFooter}>
+                  <Pressable
+                    onPress={() =>
+                      setFacingMode((prev) => (prev === "user" ? "environment" : "user"))
+                    }
+                    style={[
+                      styles.cameraSecondaryBtn,
+                      { backgroundColor: theme.chipBg, borderColor: theme.glassBorder },
+                    ]}
+                  >
+                    <RefreshCw size={15} color={theme.textSecondary} />
+                    <Text style={[styles.cameraSecondaryText, { color: theme.textSecondary }]}>
+                      {language === "uz"
+                        ? "Almashtirish"
+                        : language === "ru"
+                        ? "Повернуть"
+                        : "Flip"}
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={handleTakeSnapshot}
+                    disabled={!cameraReady}
+                    style={({ pressed }) => [
+                      { flex: 1, opacity: !cameraReady ? 0.5 : pressed ? 0.9 : 1 },
+                    ]}
+                  >
+                    <LinearGradient
+                      colors={theme.primaryGradient}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 0 }}
+                      style={styles.cameraCaptureBtn}
+                    >
+                      <Camera size={17} color="#FFFFFF" />
+                      <Text style={styles.cameraCaptureText}>
+                        {language === "uz"
+                          ? "Rasmga olish"
+                          : language === "ru"
+                          ? "Сделать снимок"
+                          : "Capture Photo"}
+                      </Text>
+                    </LinearGradient>
+                  </Pressable>
+                </View>
+              )}
+            </Pressable>
+          </Pressable>
+        </Modal>
       )}
 
       {/* Quick Action Mode Pills (matching Orbyte reference bottom row) */}
@@ -550,6 +816,116 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
+  },
+  cameraBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(3, 6, 18, 0.78)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 20,
+  },
+  cameraCard: {
+    width: "100%",
+    maxWidth: 520,
+    borderRadius: 24,
+    borderWidth: 1,
+    padding: 18,
+    overflow: "hidden",
+  },
+  cameraHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 14,
+  },
+  cameraTitle: {
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  cameraCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cameraViewport: {
+    width: "100%",
+    height: 320,
+    borderRadius: 18,
+    overflow: "hidden",
+    backgroundColor: "#050816",
+    position: "relative",
+  },
+  cameraLoadingOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(5, 8, 22, 0.72)",
+  },
+  cameraErrorWrap: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+    gap: 12,
+  },
+  cameraErrorText: {
+    color: "#CBD5E1",
+    fontSize: 13.5,
+    textAlign: "center",
+    lineHeight: 20,
+  },
+  cameraFallbackBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    backgroundColor: "#6366F1",
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 12,
+    marginTop: 4,
+  },
+  cameraFallbackBtnText: {
+    color: "#FFFFFF",
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  cameraFooter: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginTop: 14,
+  },
+  cameraSecondaryBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  cameraSecondaryText: {
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  cameraCaptureBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 12,
+    borderRadius: 14,
+  },
+  cameraCaptureText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "700",
   },
 });
 
