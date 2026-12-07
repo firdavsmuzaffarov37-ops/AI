@@ -39,10 +39,12 @@ import { useLanguage } from "../context/LanguageContext";
 const MODELS = ["Orbyte Nova 4.0", "Orbyte Ultra Reasoner", "Orbyte Turbo Mini"];
 const CREATIVITY_LEVELS = ["Precise", "Balanced", "Creative"];
 const PROVIDERS = [
-  { id: "orbyte-cloud", label: "Orbyte Cloud (ChatGPT & Gemini Engine)", icon: "⚡", badge: "Avto / Bepul" },
+  { id: "orbyte-cloud", label: "Orbyte Smart (Bepul + Wiki)", icon: "⚡", badge: "Avto / Bepul" },
+  { id: "puter", label: "Puter Free AI (GPT-4o / Gemini)", icon: "✨", badge: "API kalitsiz" },
+  { id: "gemini", label: "Google Gemini 2.5", icon: "🔵", badge: "Bepul API Key" },
   { id: "openai", label: "OpenAI GPT-4o", icon: "🟢", badge: "API Key" },
-  { id: "gemini", label: "Google Gemini 2.0", icon: "🔵", badge: "API Key" },
-  { id: "groq", label: "Groq Llama 3.3", icon: "🟠", badge: "API Key" },
+  { id: "grok", label: "xAI Grok", icon: "⚫", badge: "API Key" },
+  { id: "groq", label: "Groq Llama 3.3", icon: "🟠", badge: "Bepul API Key" },
 ];
 
 export default function ProfileSettingsScreen({ onOpenAuth }) {
@@ -431,45 +433,103 @@ export default function ProfileSettingsScreen({ onOpenAuth }) {
               })}
             </View>
 
-            {/* Custom API Key input if chosen */}
-            {aiSettings.provider && aiSettings.provider !== "orbyte-cloud" && (
+            {/* Puter 1-click Free AI Connect */}
+            {aiSettings.provider === "puter" && (
               <View style={{ marginTop: 12 }}>
-                <Text style={[styles.fieldLabel, { color: theme.textMuted }]}>
-                  {aiSettings.provider.toUpperCase()} API Key
+                <Text style={{ color: theme.textMuted, fontSize: 12, marginBottom: 8 }}>
+                  {currentLang === "uz"
+                    ? "API kalitsiz bepul GPT-4o / Gemini ishlatish uchun quyidagi tugmani bir marta bosing:"
+                    : "Click once to connect free browser-native GPT-4o / Gemini via Puter (no API key needed):"}
                 </Text>
-                <View
-                  style={[
-                    styles.input,
-                    {
-                      flexDirection: "row",
-                      alignItems: "center",
-                      backgroundColor: theme.inputBg,
-                      borderColor: theme.glassBorder,
-                      paddingHorizontal: 12,
-                    },
-                  ]}
+                <Pressable
+                  onPress={async () => {
+                    if (typeof window !== "undefined" && window.puter?.auth?.signIn) {
+                      try {
+                        await window.puter.auth.signIn();
+                        showToast(
+                          currentLang === "uz"
+                            ? "Puter Free AI (GPT-4o) muvaffaqiyatli ulandi!"
+                            : "Puter Free AI connected!",
+                          "success"
+                        );
+                      } catch {
+                        showToast("Puter ulanishi bekor qilindi");
+                      }
+                    } else {
+                      showToast("Puter SDK yuklanmoqda, biroz kuting...");
+                    }
+                  }}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 7,
+                    backgroundColor: "rgba(99, 102, 241, 0.28)",
+                    borderColor: "#818CF8",
+                    borderWidth: 1,
+                    borderRadius: 14,
+                    paddingVertical: 10,
+                  }}
                 >
-                  <TextInput
-                    value={apiKey}
-                    onChangeText={(val) => {
-                      setApiKey(val);
-                      updateAiSettings({ apiKey: val });
-                    }}
-                    placeholder="sk-..."
-                    placeholderTextColor={theme.textMuted}
-                    secureTextEntry={!showApiKey}
-                    style={{ flex: 1, color: theme.text, fontSize: 13 }}
-                  />
-                  <Pressable onPress={() => setShowApiKey((prev) => !prev)}>
-                    {showApiKey ? (
-                      <EyeOff size={16} color={theme.textMuted} />
-                    ) : (
-                      <Eye size={16} color={theme.textMuted} />
-                    )}
-                  </Pressable>
-                </View>
+                  <Sparkles size={15} color="#E0E7FF" />
+                  <Text style={{ color: "#FFFFFF", fontSize: 12.5, fontWeight: "700" }}>
+                    {currentLang === "uz"
+                      ? "Puter Free AI (GPT-4o) ni 1 tugma bilan ulash"
+                      : "Connect Puter Free AI (1-Click)"}
+                  </Text>
+                </Pressable>
               </View>
             )}
+
+            {/* Custom API Key input if chosen */}
+            {aiSettings.provider &&
+              aiSettings.provider !== "orbyte-cloud" &&
+              aiSettings.provider !== "puter" && (
+                <View style={{ marginTop: 12 }}>
+                  <Text style={[styles.fieldLabel, { color: theme.textMuted }]}>
+                    {aiSettings.provider.toUpperCase()} API Key
+                  </Text>
+                  <View
+                    style={[
+                      styles.input,
+                      {
+                        flexDirection: "row",
+                        alignItems: "center",
+                        backgroundColor: theme.inputBg,
+                        borderColor: theme.glassBorder,
+                        paddingHorizontal: 12,
+                      },
+                    ]}
+                  >
+                    <TextInput
+                      value={apiKey}
+                      onChangeText={(val) => {
+                        setApiKey(val);
+                        updateAiSettings({ apiKey: val });
+                      }}
+                      placeholder={
+                        aiSettings.provider === "gemini"
+                          ? "AIza... (aistudio.google.com/apikey)"
+                          : aiSettings.provider === "groq"
+                          ? "gsk_... (console.groq.com)"
+                          : aiSettings.provider === "grok"
+                          ? "xai-... (console.x.ai)"
+                          : "sk-..."
+                      }
+                      placeholderTextColor={theme.textMuted}
+                      secureTextEntry={!showApiKey}
+                      style={{ flex: 1, color: theme.text, fontSize: 13 }}
+                    />
+                    <Pressable onPress={() => setShowApiKey((prev) => !prev)}>
+                      {showApiKey ? (
+                        <EyeOff size={16} color={theme.textMuted} />
+                      ) : (
+                        <Eye size={16} color={theme.textMuted} />
+                      )}
+                    </Pressable>
+                  </View>
+                </View>
+              )}
 
             {/* Test Connection Button */}
             <Pressable

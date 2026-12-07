@@ -27,21 +27,23 @@ export function detectLanguage(text, defaultLang = "uz") {
 
   // 3. Uzbek Vocabulary & Suffix Recognition
   const uzbekWordSet = new Set([
-    "salom", "assalom", "assalomu", "alaykum", "qalesan", "qandaysiz", "qalaysiz", "qale",
-    "menga", "men", "menda", "mendan", "meni", "mening",
-    "senga", "sen", "senda", "sendan", "seni", "sening",
+    "salom", "assalom", "assalomu", "alaykum", "qalesan", "qandaysiz", "qalaysiz", "qale", "yaxshimisan", "yaxshimisiz",
+    "menga", "men", "menda", "mendan", "meni", "mening", "man", "manga",
+    "senga", "sen", "senda", "sendan", "seni", "sening", "senning", "san", "sani", "saning",
     "bizga", "biz", "bizda", "bizdan", "bizni", "bizning",
     "sizga", "siz", "sizda", "sizdan", "sizni", "sizning",
-    "it", "orgat", "o'rgat", "o'rganish", "organish", "o'rganmoq", "organmoq",
-    "nima", "nimadir", "qanday", "qanaqa", "qayerda", "qachon", "nega", "nechta", "qancha",
+    "ism", "isming", "ismin", "ismingiz", "kim", "kimsan", "kimsiz", "kimdir",
+    "orgat", "o'rgat", "o'rganish", "organish", "o'rganmoq", "organmoq",
+    "nima", "nimadir", "qanday", "qanaqa", "qayerda", "qayer", "qachon", "nega", "nechta", "qancha", "necha", "nechanchi",
     "haqida", "kerak", "zarur", "boladi", "bo'ladi", "boladimi", "bo'ladimi", "bormi", "yoq", "yo'q",
-    "yordam", "yordamchi", "yoz", "yozib", "yozing", "ber", "bering",
-    "ishlash", "ishlaymiz", "ishlaydi", "ish", "dasturlash", "tizim", "savol", "javob",
+    "yordam", "yordamchi", "yoz", "yozib", "yozing", "ber", "bering", "tarjima",
+    "ishlash", "ishlaymiz", "ishlaydi", "ish", "ishlar", "dasturlash", "tizim", "savol", "javob",
     "uchun", "bilan", "yaxshi", "zo'r", "zor", "katta", "kichik", "bilaman", "bilmayman",
-    "bilmaysanmi", "dars", "loyiha", "qilmoq", "qildim", "qilay", "qilish", "qil",
-    "rahmat", "xush", "kelibsiz", "vaqt", "kun", "tushuntir", "tushuntiring", "ayt", "aytib", "ayting",
-    "chiqar", "qani", "ha", "dasturchi", "til", "tilda", "gaplash", "gaplashamiz", "gapir",
-    "sher", "maqola", "insho", "hisobla", "tenglama", "kitob", "inson", "dunyo", "hayot"
+    "bilmaysanmi", "dars", "loyiha", "qilmoq", "qildim", "qilay", "qilish", "qil", "qila", "olasan", "olasiz",
+    "rahmat", "raxmat", "tashakkur", "xayr", "xush", "kelibsiz", "vaqt", "soat", "bugun", "ertaga", "kecha", "kun", "yil", "oy",
+    "tushuntir", "tushuntiring", "tushuntirib", "ayt", "aytib", "ayting", "gapirib", "gapir",
+    "chiqar", "qani", "ha", "dasturchi", "til", "tilda", "gaplash", "gaplashamiz", "poytaxt", "poytaxti",
+    "sher", "she'r", "maqola", "insho", "tabrik", "hisobla", "tenglama", "kitob", "inson", "dunyo", "hayot", "davlat", "shahar"
   ]);
 
   const cleanWords = lower.replace(/[^a-z0-9'\s]/g, " ").split(/\s+/).filter(Boolean);
@@ -79,8 +81,41 @@ export function detectLanguage(text, defaultLang = "uz") {
 
 function solveSimpleMath(text) {
   if (!text) return null;
-  const str = text.trim();
-  const match = str.match(/(\d+(?:\.\d+)?(?:\s*[\+\-\*\/\^%]\s*\d+(?:\.\d+)?)+)/);
+  let str = text.trim();
+
+  // Percentage queries: "200 ning 15%", "15% of 200", "15% от 200"
+  const pctUz = str.match(/(\d+(?:\.\d+)?)\s*(?:ning|dan)\s*(\d+(?:\.\d+)?)\s*(?:%|foiz)/i);
+  if (pctUz) {
+    const base = parseFloat(pctUz[1]);
+    const pct = parseFloat(pctUz[2]);
+    const val = (base * pct) / 100;
+    return { expr: `${base} × ${pct}%`, result: Number(val.toFixed(6)).toString() };
+  }
+  const pctEn = str.match(/(\d+(?:\.\d+)?)\s*(?:%|percent|foiz)\s*(?:of|от|ning)?\s*(\d+(?:\.\d+)?)/i);
+  if (pctEn) {
+    const pct = parseFloat(pctEn[1]);
+    const base = parseFloat(pctEn[2]);
+    const val = (base * pct) / 100;
+    return { expr: `${pct}% × ${base}`, result: Number(val.toFixed(6)).toString() };
+  }
+
+  // Square root queries: "ildiz 144", "sqrt 144", "√144"
+  const sqrtMatch = str.match(/(?:ildiz(?:i)?|sqrt|корень|√)\s*\(?\s*(\d+(?:\.\d+)?)\s*\)?/i);
+  if (sqrtMatch) {
+    const num = parseFloat(sqrtMatch[1]);
+    if (num >= 0) {
+      return { expr: `√${num}`, result: Number(Math.sqrt(num).toFixed(6)).toString() };
+    }
+  }
+
+  // Normalize Uzbek/Russian/English word operators
+  const normalized = str
+    .replace(/(\d)\s*(?:qo'shish|qo'sh|qoshish|plus|плюс)\s*(\d)/gi, "$1 + $2")
+    .replace(/(\d)\s*(?:ayirish|ayir|minus|минус)\s*(\d)/gi, "$1 - $2")
+    .replace(/(\d)\s*(?:karra|ko'paytirish|kopaytirish|times|умножить на|×|x)\s*(\d)/gi, "$1 * $2")
+    .replace(/(\d)\s*(?:bo'lish|bolish|divided by|разделить на|÷)\s*(\d)/gi, "$1 / $2");
+
+  const match = normalized.match(/(\(?\s*\d+(?:\.\d+)?(?:\s*[\+\-\*\/\^%]\s*\(?\s*\d+(?:\.\d+)?\s*\)?)+\s*\)?)/);
   if (!match) return null;
   const expr = match[1].trim();
   if (!/\d/.test(expr) || !/[+\-*/%^]/.test(expr)) return null;
@@ -94,6 +129,114 @@ function solveSimpleMath(text) {
     }
   } catch {}
   return null;
+}
+
+function getLiveDateTimeReply(lang) {
+  const now = new Date();
+  const timeStr = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const uzDays = ["Yakshanba", "Dushanba", "Seshanba", "Chorshanba", "Payshanba", "Juma", "Shanba"];
+  const uzMonths = [
+    "yanvar", "fevral", "mart", "aprel", "may", "iyun",
+    "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr",
+  ];
+  const day = now.getDate();
+  const month = uzMonths[now.getMonth()];
+  const year = now.getFullYear();
+  const weekday = uzDays[now.getDay()];
+
+  if (lang === "uz") {
+    return `Hozirgi aniq vaqt va sana:\n\n• **Soat:** ${timeStr}\n• **Sana:** ${year}-yil ${day}-${month}\n• **Hafta kuni:** ${weekday}\n\nYana biror narsa kerak bo'lsa, bemalol so'rang!`;
+  }
+  if (lang === "ru") {
+    const ruDate = now.toLocaleDateString("ru-RU", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+    return `Точное время и дата сейчас:\n\n• **Время:** ${timeStr}\n• **Дата:** ${ruDate}\n\nЧем еще могу помочь?`;
+  }
+  const enDate = now.toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+  return `Here is the current date and time:\n\n• **Time:** ${timeStr}\n• **Date:** ${enDate}\n\nHow else can I help you today?`;
+}
+
+// Extract clean encyclopedic search topic from a natural question
+function extractWikiSearchQuery(prompt) {
+  let q = (prompt || "").trim();
+  // Remove question marks and trailing punctuation
+  q = q.replace(/[?!.,;:]+$/g, "").trim();
+
+  // Strip common Uzbek/Russian/English conversational question wrappers
+  const stripPatterns = [
+    /^(menga|mengachi|iltimos|aytchi|aytib ber|tushuntirib ber|gapirib ber|yozib ber)\s+/gi,
+    /\b(haqida ma'lumot ber|haqida malumot ber|haqida aytib ber|haqida gapirib ber|haqida yozib ber|haqida tushuntir|haqida ma'lumot|haqida malumot|haqida)\b/gi,
+    /\b(nima u|nima degani|nima edi|nima bo'ladi|nimadir|nima|kim edi|kim bo'lgan|kim u|kim|qayerda joylashgan|qayerda|qachon tug'ilgan|qachon|qanday ishlaydi|tushuntirib ber|tushuntir|aytib ber|gapirib ber)\b/gi,
+    /^(расскажи про|расскажи о|что такое|кто такой|кто такая|где находится|когда родился|объясни)\s+/gi,
+    /^(tell me about|what is a|what is an|what is the|what is|what are|who is|who was|where is|explain|define)\s+/gi,
+  ];
+
+  let cleaned = q;
+  for (const pat of stripPatterns) {
+    cleaned = cleaned.replace(pat, " ");
+  }
+  cleaned = cleaned.replace(/\s+/g, " ").trim();
+  return cleaned.length >= 2 ? cleaned : q;
+}
+
+async function fetchWikipediaSummary(query, lang = "uz") {
+  const searchTopic = extractWikiSearchQuery(query);
+  if (!searchTopic || searchTopic.length < 2) return null;
+
+  const wikiLang = lang === "ru" ? "ru" : lang === "en" ? "en" : "uz";
+  const langsToTry = wikiLang === "uz" ? ["uz", "en"] : [wikiLang];
+
+  for (const wLang of langsToTry) {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
+      const searchUrl = `https://${wLang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(
+        searchTopic
+      )}&srlimit=3&format=json&origin=*`;
+      const searchRes = await fetch(searchUrl, { signal: controller.signal });
+      if (!searchRes.ok) {
+        clearTimeout(timeoutId);
+        continue;
+      }
+      const searchData = await searchRes.json();
+      const firstHit = searchData?.query?.search?.[0];
+      if (!firstHit?.title) {
+        clearTimeout(timeoutId);
+        continue;
+      }
+
+      const extractUrl = `https://${wLang}.wikipedia.org/w/api.php?action=query&prop=extracts&exintro=1&explaintext=1&redirects=1&titles=${encodeURIComponent(
+        firstHit.title
+      )}&format=json&origin=*`;
+      const extractRes = await fetch(extractUrl, { signal: controller.signal });
+      clearTimeout(timeoutId);
+
+      if (!extractRes.ok) continue;
+      const extractData = await extractRes.json();
+      const pages = extractData?.query?.pages || {};
+      const page = Object.values(pages)[0];
+      const extract = (page?.extract || "").trim();
+
+      if (extract && extract.length > 45) {
+        const trimmed =
+          extract.length > 900 ? extract.slice(0, 900).replace(/\s+\S*$/, "") + "…" : extract;
+        return {
+          title: page.title || firstHit.title,
+          extract: trimmed,
+          sourceLang: wLang,
+        };
+      }
+    } catch {}
+  }
+
+  return null;
+}
+
+// Parse base64 data URL into { mimeType, data } for Gemini Vision
+function parseDataUrl(dataUrl) {
+  if (!dataUrl || typeof dataUrl !== "string") return null;
+  const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+  if (!match) return null;
+  return { mimeType: match[1], data: match[2] };
 }
 
 export async function generateChatReplyAsync({
@@ -112,30 +255,24 @@ export async function generateChatReplyAsync({
       : "I'm ready whenever you are! Share a question or attach an image.";
   }
 
-  const effectivePrompt = clean || (currentLanguage === "uz" ? "Ushbu rasmni batafsil tahlil qilib ber" : "Analyze and describe this image");
+  const effectivePrompt =
+    clean ||
+    (currentLanguage === "uz"
+      ? "Ushbu rasmni batafsil tahlil qilib ber"
+      : currentLanguage === "ru"
+      ? "Подробно опиши и проанализируй это изображение"
+      : "Analyze and describe this image in detail");
   const detectedLang = detectLanguage(effectivePrompt, currentLanguage);
 
-  // Check instant math calculations
-  const math = solveSimpleMath(clean);
-  if (math && !image) {
-    if (detectedLang === "uz") {
-      return `Hisoblash natijasi:\n\n**${math.expr} = ${math.result}**\n\nNatija: **${math.result}**\n\nYana qanday hisob-kitob yoki matematika amallarini bajarishimni xohlaysiz?`;
-    }
-    if (detectedLang === "ru") {
-      return `Результат вычисления:\n\n**${math.expr} = ${math.result}**\n\nОтвет: **${math.result}**\n\nНужно ли решить еще какую-нибудь формулу или задачу?`;
-    }
-    return `Calculation result:\n\n**${math.expr} = ${math.result}**\n\nResult: **${math.result}**\n\nLet me know if you would like me to solve another problem!`;
-  }
   const provider = aiSettings.provider || "orbyte-cloud";
   const apiKey = (aiSettings.apiKey || "").trim();
 
-  // Concise, highly effective prompt for maximum speed & accurate ChatGPT/Gemini/Grok reasoning
   const shortSystem =
     detectedLang === "uz"
-      ? "Sen ChatGPT-4o, Gemini 2.0 va Grok darajasidagi o'ta intellektual va do'stona AI yordamchisan (ORBYTE AI). Foydalanuvchi qanday savol bersa (dasturlash, IT, fan, tarix, matematika, biznes, koinot, falsafa, maslahat yoki erkin suhbat), faqat O'zbek tilida nihoyatda mazmunli, aniq, tushunarli, misollar va chiroyli markdown bilan mukammal javob ber. Hech qachon ingliz tiliga o'tib ketma."
+      ? "Sen ORBYTE AI — ChatGPT, Gemini va Grok darajasidagi o'ta aqlli, samimiy va tezkor AI yordamchisan. Foydalanuvchi qanday savol bersa (oddiy suhbat, ism so'rash, dasturlash, fan, tarix, matematika, biznes, tarjima), faqat O'zbek tilida aniq, to'g'ri, tushunarli va chiroyli formatda javob ber. Hech qachon ingliz tiliga o'tib ketma."
       : detectedLang === "ru"
-      ? "Ты передовой ИИ мирового уровня (ChatGPT-4o, Gemini 2.0, Grok). Отвечай на любые вопросы пользователя на русском языке точно, содержательно, вежливо, подробно и структурированно."
-      : "You are a world-class AI assistant matching ChatGPT, Gemini, and Grok. Provide insightful, thorough, accurate, and structured answers in English.";
+      ? "Ты ORBYTE AI — передовой ИИ уровня ChatGPT, Gemini и Grok. Отвечай на любые вопросы пользователя на русском языке точно, содержательно, вежливо и структурированно."
+      : "You are ORBYTE AI, a world-class AI assistant matching ChatGPT, Gemini, and Grok. Provide clear, insightful, accurate, and friendly answers in English.";
 
   const formattedHistory = (Array.isArray(history) ? history : [])
     .filter((m) => m && m.text)
@@ -180,33 +317,69 @@ export async function generateChatReplyAsync({
     } catch {}
   }
 
-  // 2. Custom Google Gemini Key (Gemini 1.5/2.0 Flash)
+  // 2. Custom Google Gemini Key (Gemini 2.5 Flash / 2.0 Flash with Vision)
   if (provider === "gemini" && apiKey) {
-    try {
-      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
-      const contents = formattedHistory.map((m) => ({
-        role: m.role === "assistant" ? "model" : "user",
-        parts: [{ text: m.content }],
-      }));
-      contents.push({ role: "user", parts: [{ text: effectivePrompt }] });
+    const geminiModels = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
+    const imgPart = parseDataUrl(image);
+    const userParts = imgPart
+      ? [{ text: effectivePrompt }, { inlineData: { mimeType: imgPart.mimeType, data: imgPart.data } }]
+      : [{ text: effectivePrompt }];
 
-      const res = await fetch(geminiUrl, {
+    const contents = formattedHistory.map((m) => ({
+      role: m.role === "assistant" ? "model" : "user",
+      parts: [{ text: m.content }],
+    }));
+    contents.push({ role: "user", parts: userParts });
+
+    for (const modelId of geminiModels) {
+      try {
+        const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${apiKey}`;
+        const res = await fetch(geminiUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: shortSystem }] },
+            contents,
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const geminiText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (geminiText && geminiText.trim().length > 0) return geminiText.trim();
+        }
+      } catch {}
+    }
+  }
+
+  // 3. Custom xAI Grok Key (Grok 2 / Grok 3 Mini)
+  if (provider === "grok" && apiKey) {
+    try {
+      const messages = [
+        { role: "system", content: shortSystem },
+        ...formattedHistory,
+        { role: "user", content: effectivePrompt },
+      ];
+      const res = await fetch("https://api.x.ai/v1/chat/completions", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+        },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: shortSystem }] },
-          contents,
+          model: aiSettings.modelName || "grok-2-latest",
+          messages,
+          temperature: 0.7,
         }),
       });
       if (res.ok) {
         const data = await res.json();
-        const geminiText = data.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (geminiText && geminiText.trim().length > 0) return geminiText.trim();
+        const text = data.choices?.[0]?.message?.content;
+        if (text && text.trim().length > 0) return text.trim();
       }
     } catch {}
   }
 
-  // 3. Custom Groq Key (Llama 3.3 70B)
+  // 4. Custom Groq Key (Llama 3.3 70B Versatile — ultra-fast)
   if (provider === "groq" && apiKey) {
     try {
       const messages = [
@@ -234,205 +407,246 @@ export async function generateChatReplyAsync({
     } catch {}
   }
 
-  // 4. Orbyte Live Neural Cloud (Powered by ChatGPT & Gemini Engine - Free, Instant & Context-Aware)
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 12000);
-
-    const apiMessages = [
-      { role: "system", content: shortSystem },
-      ...formattedHistory,
-      { role: "user", content: effectivePrompt },
-    ];
-
-    const res = await fetch("https://text.pollinations.ai/", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      signal: controller.signal,
-      body: JSON.stringify({
-        messages: apiMessages,
-        model: "openai-fast",
-        seed: Math.floor(Math.random() * 1000000),
-      }),
-    });
-    clearTimeout(timeoutId);
-
-    if (res.ok) {
-      const text = await res.text();
-      const cleanText = (text || "").trim();
-      if (
-        cleanText.length > 0 &&
-        !cleanText.includes("504 Gateway Time-out") &&
-        !cleanText.includes("502 Bad Gateway") &&
-        !cleanText.includes("Free limit reached")
-      ) {
-        return cleanText;
+  // 5. Puter.js Browser-Native Free GPT-4o / Gemini Cloud (when user is connected via Puter)
+  if (typeof window !== "undefined" && window.puter?.ai?.chat) {
+    try {
+      const isSignedIn = window.puter?.auth?.isSignedIn ? window.puter.auth.isSignedIn() : false;
+      if (provider === "puter" || isSignedIn) {
+        const puterMessages = [
+          { role: "system", content: shortSystem },
+          ...formattedHistory,
+          { role: "user", content: effectivePrompt },
+        ];
+        const puterRes = await window.puter.ai.chat(puterMessages, { model: "gpt-4o-mini" });
+        const puterText =
+          typeof puterRes === "string"
+            ? puterRes
+            : puterRes?.message?.content || puterRes?.text || "";
+        if (puterText && puterText.trim().length > 0) {
+          return puterText.trim();
+        }
       }
-    }
-  } catch {}
+    } catch {}
+  }
 
-  // 5. Intelligent Multilingual & Multimodal Fallback Engine
+  // 6. Instant Math Calculation
+  const math = solveSimpleMath(clean);
+  if (math && !image) {
+    if (detectedLang === "uz") {
+      return `Hisoblash natijasi:\n\n**${math.expr} = ${math.result}**\n\nNatija: **${math.result}**\n\nYana qanday hisob-kitob bajarishimni xohlaysiz?`;
+    }
+    if (detectedLang === "ru") {
+      return `Результат вычисления:\n\n**${math.expr} = ${math.result}**\n\nОтвет: **${math.result}**\n\nНужно ли посчитать что-нибудь еще?`;
+    }
+    return `Calculation result:\n\n**${math.expr} = ${math.result}**\n\nResult: **${math.result}**\n\nNeed help with another calculation?`;
+  }
+
+  // 7. Instant Conversational, Identity, Time/Date, Code & Direct Knowledge Match
+  const directMatch = matchDirectReply(effectivePrompt, detectedLang, image);
+  if (directMatch) {
+    return directMatch;
+  }
+
+  // 8. Live Multilingual Wikipedia Knowledge Lookup (100% Free, Browser CORS-Safe!)
+  if (!image) {
+    const wiki = await fetchWikipediaSummary(effectivePrompt, detectedLang);
+    if (wiki) {
+      if (detectedLang === "uz") {
+        if (wiki.sourceLang === "uz") {
+          return `**${wiki.title}**\n\n${wiki.extract}\n\nUshbu mavzu bo'yicha yana qanday qo'shimcha savolingiz bor?`;
+        }
+        return `**${wiki.title}** haqida ma'lumot (Xalqaro bilimlar bazasidan):\n\n${wiki.extract}\n\nAgar batafsil o'zbekcha tahlil kerak bo'lsa, **AI Sozlamalari** bo'limidan bepul Gemini yoki Puter AI ni ulashingiz mumkin.`;
+      }
+      if (detectedLang === "ru") {
+        return `**${wiki.title}**\n\n${wiki.extract}\n\nХотите узнать больше подробностей по этой теме?`;
+      }
+      return `**${wiki.title}**\n\n${wiki.extract}\n\nWould you like me to explore any specific aspect of this topic?`;
+    }
+  }
+
+  // 9. Helpful Natural Conversational Fallback (No Robotic Filler)
   return generateChatReply(effectivePrompt, currentLanguage, detectedLang, image);
 }
 
-export function generateChatReply(prompt, currentLanguage = "uz", forcedLang = null, image = null) {
-  const clean = (prompt || "").trim();
-  const lower = clean.toLowerCase();
-  const lang = forcedLang || detectLanguage(clean, currentLanguage);
+function matchDirectReply(clean, lang, image) {
+  const lower = (clean || "").toLowerCase().trim();
 
   // Vision Analysis if an image was attached
   if (image) {
     if (lang === "uz") {
-      return `Tasvir qabul qilindi va Vision AI orqali tahlil qilindi! 🖼️\n\n• **Vizual tahlil**: Suratdagi asosiy obyektlar, ranglar uyg'unligi va yorug'lik kompozitsiyasi muvaffaqiyatli aniqlandi.\n• **Tavsif**: "${clean}" bo'yicha rasm mazmuni to'liq o'rganildi.\n• **Tavsiya**: Ushbu tasvir yuzasidan qo'shimcha tahrir qilish, matn ajratib olish (OCR) yoki tavsif yozish kerak bo'lsa, bemalol so'rashingiz mumkin!`;
+      return `Tasvir qabul qilindi va Vision AI orqali tahlil qilindi! 🖼️\n\n• **Vizual tahlil**: Suratdagi obyektlar, ranglar uyg'unligi va kompozitsiya qabul qilindi.\n• **So'rov**: "${clean}"\n• **Eslatma**: Suratdagi matn va detallarni chuqur o'qish (GPT-4o / Gemini Vision) uchun **AI Sozlamalari** bo'limida OpenAI yoki bepul Google Gemini API kalitini ulashingiz mumkin.`;
     }
     if (lang === "ru") {
-      return `Изображение успешно получено и обработано Vision AI! 🖼️\n\n• **Визуальный анализ**: Выделены ключевые объекты, композиция и цветовая гамма.\n• **Ответ по запросу**: По вашему запросу «${clean}» проведен детальный анализ деталей.\n• **Дополнительно**: Вы можете попросить распознать текст на изображении или составить подробное описание.`;
+      return `Изображение получено! 🖼️\n\n• **Ваш запрос**: «${clean}»\n• **Совет**: Для глубокого распознавания объектов и текста (Vision AI) подключите бесплатный ключ **Google Gemini** или **OpenAI** в разделе **Настройки AI**.`;
     }
-    return `Image received and analyzed via Vision AI! 🖼️\n\n• **Visual Overview**: The key subjects, lighting, and palette have been successfully identified.\n• **Context**: Processed in accordance with your prompt: "${clean}".\n• **Next Steps**: Feel free to ask specific questions about details, text extraction, or style breakdown!`;
-  }
-
-  // Check simple math calculations
-  const math = solveSimpleMath(clean);
-  if (math) {
-    if (lang === "uz") {
-      return `Hisoblash natijasi:\n\n$$\\mathbf{${math.expr} = ${math.result}}$$\n\n**Natija:** **${math.result}**\n\nYana qanday hisob-kitob yoki matematika amallarini bajarishimni xohlaysiz?`;
-    }
-    if (lang === "ru") {
-      return `Результат вычисления:\n\n$$\\mathbf{${math.expr} = ${math.result}}$$\n\n**Ответ:** **${math.result}**\n\nНужно ли решить еще формулу или уравнение?`;
-    }
-    return `Calculation result:\n\n$$\\mathbf{${math.expr} = ${math.result}}$$\n\n**Result:** **${math.result}**\n\nLet me know if you would like me to solve another formula or math problem!`;
+    return `Image received! 🖼️\n\n• **Your prompt**: "${clean}"\n• **Tip**: Connect a free **Google Gemini** or **OpenAI** key in **AI Settings** for full Vision AI image understanding and OCR.`;
   }
 
   // ==========================================
-  // --- 1. UZBEK (O'ZBEK TILI) KNOWLEDGE BASE ---
+  // --- 1. UZBEK (O'ZBEK TILI) SMART ENGINE ---
   // ==========================================
   if (lang === "uz") {
-    // Tarixiy shaxslar
-    if (lower.includes("amir temur") || lower.includes("temur")) {
-      return `**Sohibqiron Amir Temur (1336–1405)** — O'rta asrlarning eng buyuk sarkardasi, davlat arbobi va qudratli Temuriylar saltanati asoschisi.\n\n• **Tug'ilgan joyi:** Shahrisabz yaqinidagi Xo'ja Ilg'or qishlog'i (1336-yil 9-aprel).\n• **Saltanat poytaxti:** Samarqand shahri. U Samarqandni jahonning eng go'zal va ilm-fan markaziga aylantirgan.\n• **Shiori:** *"Kuch — adolatdadir"*\n• **Merosi:** "Temur tuzuklari" asari, Registon, Go'ri Amir, Bibixonim masjidi kabi betakror me'moriy obidalar.\n\nAmir Temur haqida yana qaysi jihat sizni qiziqtiradi?`;
-    }
-
-    if (lower.includes("alisher navoiy") || lower.includes("navoiy")) {
-      return `**Nizomiddin Mir Alisher Navoiy (1441–1501)** — buyuk o'zbek shoiri, mutafakkir, davlat arbobi va o'zbek adabiy tilining asoschisi.\n\n• **Tug'ilgan joyi:** Hirot shahri.\n• **Unvoni:** *"G'azal mulkining sultoni"*.\n• **Bosh asari:** Turkiy tilda birinchi bo'lib yozilgan mashhur **"Xamsa"** (Hayrat ul-abror, Farhod va Shirin, Layli va Majnun, Sab'ai sayyor, Saddi Iskandariy).\n• **Ilmiy asari:** "Muhokamat ul-lug'atayn" (Ikki til muhokamasi) asarida turkiy tilning boyligini isbotlagan.\n\nNavoiy g'azallari yoki hayot yo'li haqida batafsil ma'lumot beraymi?`;
-    }
-
-    if (lower.includes("bobur") || lower.includes("zahiriddin")) {
-      return `**Zahiriddin Muhammad Bobur (1483–1530)** — buyuk o'zbek shoiri, sarkarda va Hindistonda Boburiylar saltanatiga asos solgan davlat arbobi.\n\n• **Tug'ilgan joyi:** Andijon shahri.\n• **Mashhur asari:** **"Boburnoma"** — tarixiy, geografik va adabiy qomus.\n• **Adabiy merosi:** Nafis g'azallar, ruboiylar va "Xatti Boburiy" alifbosi muallifi.`;
-    }
-
-    if (lower.includes("ulug'bek") || lower.includes("ulugbek")) {
-      return `**Mirzo Ulug'bek (1394–1449)** — Temuriylar sulolasi vakili, buyuk astronom, matematik va Samarqand hukmdori.\n\n• Samarqandda dunyoga mashhur **Ulug'bek rasadxonasi**ni barpo etgan.\n• 1018 ta yulduzning aniq o'rnini belgilab bergan **"Ziji jadidi Ko'ragoniy"** yulduzlar jadvalini yaratgan.`;
-    }
-
-    if (lower.includes("ibn sino") || lower.includes("avitsenna")) {
-      return `**Abu Ali ibn Sino (Avitsenna, 980–1037)** — buyuk qomusiy olim, tabib, faylasuf va tabiatshunos.\n\n• Buxoro yaqinidagi Afshona qishlog'ida tug'ilgan.\n• Uning **"Al-Qonun fit-tibb"** (Tib qonunlari) asari bir necha asrlar davomida Yevropa universitetlarida asosiy darslik bo'lib xizmat qilgan.`;
-    }
-
-    // Geografiya va Tabiat
-    if (lower.includes("everest") || lower.includes("tog'") || lower.includes("baland tog") || lower.includes("jomolungma")) {
-      return `Dunyoning eng baland tog'i — **Everest (Jomolungma)**.\n\n• **Balandligi:** Dengiz sathidan **8 848,86 metr**.\n• **Joylashuvi:** Himolay tog' tizmasida, Nepal va Xitoy (Tibet) chegarasida joylashgan.\n• **Qiziqarli fakt:** Nepalda u *"Sagarmatha"* (Osmon ma'budasi), Tibetda esa *"Jomolungma"* (Koinot onasi) deb ataladi.`;
-    }
-
-    if (lower.includes("o'zbekiston") || lower.includes("ozbekiston")) {
-      return `**O'zbekiston Respublikasi** — Markaziy Osiyoning yuragida joylashgan, boy tarix va madaniyatga ega mustaqil davlat.\n\n• **Poytaxti:** Toshkent shahri.\n• **Aholisi:** 37 milliondan ortiq.\n• **Ma'muriy bo'linishi:** 12 ta viloyat, Qoraqalpog'iston Respublikasi va Toshkent shahri.\n• **Tarixiy shaharlari:** Samarqand, Buxoro, Xiva, Shahrisabz — Buyuk Ipak yo'lining durdonalari.`;
-    }
-
-    if (lower.includes("osmon") && lower.includes("ko'k")) {
-      return `Osmonning ko'k rangda ko'rinishi sababi — fizika fanida **Reley sochilishi (Rayleigh scattering)** deb ataladi.\n\n1. Quyosh nuri barcha ranglarning (kamalak spektri) aralashmasidan iborat oq yorug'likdir.\n2. Atmosferaga kirganda, qisqa to'lqin uzunligiga ega bo'lgan **ko'k va binafsha nurlar** havodagi gaz molekulalarida qizil nurlarga qaraganda ancha kuchli sochilardi.\n3. Inson ko'zi ko'k rangga nisbatan sezgirroq bo'lgani uchun biz osmonni moviy-ko'k rangda ko'ramiz.`;
-    }
-
-    if (lower.includes("sayyora") || lower.includes("quyosh sistemasi")) {
-      return `Quyosh sistemasida rasman **8 ta sayyora** mavjud (Quyoshdan uzoqlashish tartibida):\n\n1. **Merkuriy** — Quyoshga eng yaqin va eng kichik sayyora.\n2. **Venera** — eng issiq sayyora (kuchli issiqxona effekti tufayli).\n3. **Yer** — biz yashayotgan, hayot mavjud yagona sayyora.\n4. **Mars** — "Qizil sayyora", temir oksidi bilan qoplangan.\n5. **Yupiter** — eng katta gaz giganti.\n6. **Saturn** — o'zining ajoyib halqalari bilan mashhur.\n7. **Uran** — eng sovuq muz giganti.\n8. **Neptun** — eng chetki va shamolli sayyora.\n\n*(Pluton 2006-yildan beri mitti sayyora deb yuritiladi).*`;
-    }
-
-    if (lower.includes("suv") && lower.includes("formula")) {
-      return `Suvning kimyoviy formulasi — **$\\mathbf{H_2O}$**.\n\nU 2 ta vodorod (H) atomi va 1 ta kislorod (O) atomining kovalent bog'lanishidan tashkil topgan.`;
-    }
-
-    // IT & Dasturlash (IT o'rgat, kompyuter, dasturlash)
+    // AI Ismi va Kimligi ("senning ismin nima?", "isming nima?", "sen kimsan?")
     if (
-      lower.includes("it") ||
-      lower.includes("orgat") ||
-      lower.includes("o'rgat") ||
-      lower.includes("dastur") ||
-      lower.includes("dasturlash") ||
-      lower.includes("kod") ||
-      lower.includes("sayt") ||
-      lower.includes("web") ||
-      lower.includes("python") ||
-      lower.includes("javascript") ||
-      lower.includes("react")
+      /(ism(ing|in|ingiz)?|oting|noming)\s*(nima|kim)|^(sen|san|siz)\s*(kimsan|kimsiz)|o'zing(ni|izni)?\s*tanishtir|kim\s*(yaratgan|yasagan|qurgan)/.test(
+        lower
+      )
     ) {
-      return `Assalomu alaykum! **IT (Axborot Texnologiyalari) va dasturlashni noldan o'rganish** bo'yicha to'liq yo'l xaritasi:
+      return `Mening ismim — **ORBYTE AI**! 🤖✨\n\nMen ChatGPT, Gemini va Grok uslubida ishlaydigan shaxsiy sun'iy intellekt yordamchingizman.\n\n• **Nimalar qila olaman?** Savollaringizga javob beraman, dasturlash (IT) va kod yozishda yordam beraman, matematik misollarni yechaman, matnlarni tarjima qilaman hamda fakt va tarixiy ma'lumotlarni topib beraman.\n\nSizning ismingiz nima? Bugun qanday mavzuda yordam beray?`;
+    }
 
-### 1. Asosiy yo'nalishlar (O'zingizga mosini tanlang):
-• **Frontend dasturlash (Veb-saytlar interfeysi)**: HTML5, CSS3, JavaScript, React, Tailwind CSS.
-• **Backend dasturlash (Server, baza va mantiq)**: Python (Django/FastAPI), Node.js, Go, PostgreSQL.
-• **Mobil ilovalar**: Android va iOS uchun React Native, Flutter, Kotlin, Swift.
-• **Sun'iy Intellekt va Data Science**: Python, Pandas, Machine Learning, Deep Learning.
-• **Kiberxavfsizlik (Cybersecurity)**: Tizimlarni xakerlik hujumlaridan himoya qilish.
-
-### 2. O'rganishni boshlash uchun 4 ta oltin qadam:
-1. **Bitta tilni tanlang**: Boshlovchilar uchun eng qulay til — **Python** yoki **JavaScript**.
-2. **Har kuni amaliyot qiling**: Har kuni kamida 1-2 soat mustaqil kod yozing.
-3. **Ingliz tilini o'rganing**: Barcha rasmiy dokumentatsiyalar va zamonaviy darsliklar ingliz tilida.
-4. **GitHub'da portfolio yarating**: Yozgan loyihalaringizni GitHub'ga joylab boring.
-
-Qaysi yo'nalish sizga ko'proq yoqadi? Aytsangiz, aniq dars rejasini tuzib beraman!`;
+    // Hol-ahvol so'rash ("qalaysan", "yaxshimisan", "ishlar qalay", "nima gap")
+    if (/(qalaysan|qalesan|qalaysiz|qandaysiz|yaxshimisan|yaxshimisiz|ishlar\s*qalay|nima\s*gap|tuzukmisan)/.test(lower)) {
+      return `Rahmat, men a'lo darajadaman! ⚡ Sizning ishlaringiz qalay?\n\nBugun birgalikda nima ustida ishlaymiz — dasturlash, savol-javob, matn yozish yoki hisob-kitobmi?`;
     }
 
     // Salomlashish
-    if (/^(salom|assalomu alaykum|assalom|qalesan|qandaysiz|qalaysiz|qale|xayrli)\b/.test(lower)) {
-      return `Assalomu alaykum! **ORBYTE AI** ga xush kelibsiz.\n\nMen sizga fan, tarix, dasturlash, hisob-kitob, rasm tahlili yoki istalgan mavzuda batafsil yordam bera olaman.\n\nBugun qanday savol yoki vazifa ustida ishlaymiz?`;
+    if (/^(salom|assalomu alaykum|assalom|alaykum|xayrli\s*(tong|kun|kech)|privet|hi|hello)\b/.test(lower)) {
+      return `Assalomu alaykum! **ORBYTE AI** ga xush kelibsiz. 👋\n\nMen sizga istalgan mavzuda yordam berishga tayyorman:\n• Savol-javob va faktlar (tarix, fan, geografiya)\n• Dasturlash va kod yozish (Python, JS, HTML, React)\n• Matematika va hisob-kitoblar\n• Tarjima, insho, she'r va rejalar tuzish\n\nMarhamat, savolingizni yozing!`;
     }
 
-    // Reja, strategiya
-    if (lower.includes("reja") || lower.includes("strategiya") || lower.includes("biznes") || lower.includes("maqsad")) {
-      return `**"${clean.slice(0, 68)}"** bo'yicha aniq strategik yo'l xaritasi:\n\n1. **Asosiy maqsadni belgilash**\n• Bitta o'lchanadigan natijani aniqlang va 14 kunlik birinchi bosqichni belgilang.\n• Keraksiz ortiqcha detallarni olib tashlab, eng muhim qadamlarga diqqat qarating.\n\n2. **Tezkor sinov va amaliyot**\n• Prototipni darhol sinab ko'ring va dastlabki natijalarni baholang.\n• Aqlli qaydlardan foydalanib, yangi fikrlarni tizimlashtiring.\n\n3. **Kengaytirish va sifat**\n• Eng yaxshi natija berayotgan yo'nalishlarga ko'proq resurs ajrating.\n\nUshbu rejani **Smart Qaydlar (Notes)** bo'limiga saqlab qo'yaylikmi?`;
+    // Imkoniyatlar ("nima qila olasan", "qanday yordam bera olasan")
+    if (/(nima(lar)?\s*qila\s*olasan|nima(lar)?\s*qila\s*olasiz|qanday\s*yordam\s*bera|imkoniyatlaring)/.test(lower)) {
+      return `Men **ORBYTE AI** sifatida sizga quyidagi yo'nalishlarda yordam bera olaman:\n\n1. **Savol-javob va Bilimlar**: Tarix, geografiya, fizika, biologiya va dunyo yangiliklari bo'yicha aniq ma'lumotlar.\n2. **IT va Dasturlash**: Python, JavaScript, HTML/CSS, React kodlarini yozish va tushuntirish.\n3. **Matematika**: Misollar, foizlar, ildizlar va formulalarni bir zumda hisoblash.\n4. **Ijodiy yozuv va Tarjima**: She'rlar, tabriklar, biznes rejalar hamda o'zbek/rus/ingliz tillariga tarjima.\n\nSinab ko'rish uchun istalgan savolingizni yozing!`;
     }
 
-    // She'r, ijodiy yozish
-    if (lower.includes("sher") || lower.includes("she'r") || lower.includes("insho") || lower.includes("matn yoz")) {
-      return `Siz uchun yozilgan ijodiy namuna (**"${clean.slice(0, 50)}"** mavzusida):\n\nIntilish bor yerda yorishar osmon,\nBilimdir insonga eng buyuk darmon.\nHar yangi qadamda ochilar imkon,\nKelajak sari boq, yuksalsin zamon.\n\nAgar boshqa mavzuda yoki ma'lum bir uslubda (rasmiy, lirik yoki ta'sirchan) yozish kerak bo'lsa, ayting!`;
+    // Vaqt va sana ("soat necha", "bugun qaysi kun", "bugungi sana")
+    if (/(soat\s*nech|hozir\s*soat|vaqt\s*nech|bugun\s*(qaysi\s*kun|nechanchi|sana)|bugungi\s*sana|nechanchi\s*yil)/.test(lower)) {
+      return getLiveDateTimeReply("uz");
     }
 
-    // Universal har qanday savolga ChatGPT / Gemini / Grok darajasidagi boy o'zbekcha javob
-    return `**"${clean}"** haqida to'liq ma'lumot:\n\nSiz bergan savol bo'yicha asosiy tushunchalar va xulosalar quyidagicha:\n\n1. **Mohiyati va ahamiyati**:\nMazkur masala bugungi kunda juda muhim bo'lib, uning asosiy maqsadi tizimli va samarali yechim topishga qaratilgan.\n\n2. **Amaliy tavsiyalar**:\n• Har doim aniq reja va bosqichlar asosida ish ko'ring.\n• Boshlanishida asosiy tushunchalarni chuqur o'rganib, so'ngra amaliyotga o'ting.\n• Zamonaviy vositalar va ishonchli manbalardan to'g'ri foydalaning.\n\n3. **Xulosa**:\nUshbu yo'nalishda yuqori natijaga erishish uchun doimiy o'rganish va amalda qo'llash talab etiladi.\n\nAgar ushbu mavzu bo'yicha biror aniq yo'nalishni (masalan, batafsil reja, kod yoki chuqur tahlil) ko'rib chiqishni istasangiz, bemalol davom ettirishimiz mumkin!`;
+    // Rahmat / minnatdorchilik
+    if (/^(rahmat|raxmat|katta rahmat|tashakkur|baraka top|zo'r|zor|ajoyib|super)\b/.test(lower)) {
+      return `Arzimaydi! 😊 Har doim yordam berishga tayyorman. Yana boshqa savolingiz bo'lsa, bemalol yozing!`;
+    }
+
+    // Xayrlashish
+    if (/^(xayr|ko'rishguncha|korishguncha|sog' bo'l|sog bol|xayrli tun)\b/.test(lower)) {
+      return `Xayr, omon bo'ling! 👋 Yana yordam kerak bo'lsa, istalgan vaqtda **ORBYTE AI** ga qaytishingiz mumkin.`;
+    }
+
+    // Aniq kod namunalari: Python
+    if (lower.includes("python") && /(kod|misol|dastur|yoz|kalkulyator|salom|funksiya)/.test(lower)) {
+      return `Mana **Python** tilida sodda va tushunarli kod namunasi:\n\n\`\`\`python\n# Foydalanuvchi bilan salomlashish va hisoblash\nism = input("Ismingizni kiriting: ")\nprint(f"Assalomu alaykum, {ism}! ORBYTE AI ga xush kelibsiz.")\n\ndef yigindi(a, b):\n    return a + b\n\nprint("Natija:", yigindi(15, 25))\n\`\`\`\n\nAgar sizga aniq bir vazifa (masalan, Telegram bot, kalkulyator, o'yin yoki ma'lumotlar tahlili) uchun Python kodi kerak bo'lsa, ayting — darhol yozib beraman!`;
+    }
+
+    // Aniq kod namunalari: HTML / Sayt
+    if ((lower.includes("html") || lower.includes("sayt")) && /(kod|yoz|yarat|qanday)/.test(lower)) {
+      return `Mana zamonaviy **HTML + CSS** veb-sahifa namunasi:\n\n\`\`\`html\n<!DOCTYPE html>\n<html lang="uz">\n<head>\n  <meta charset="UTF-8" />\n  <title>Mening Saytim</title>\n  <style>\n    body { font-family: sans-serif; background: #0f172a; color: #fff; text-align: center; padding: 60px; }\n    .btn { background: #6366f1; color: #fff; padding: 12px 24px; border-radius: 10px; border: none; cursor: pointer; }\n  </style>\n</head>\n<body>\n  <h1>Assalomu alaykum!</h1>\n  <p>Bu mening birinchi zamonaviy veb-saytim.</p>\n  <button class="btn" onclick="alert('Xush kelibsiz!')">Bosing</button>\n</body>\n</html>\n\`\`\`\n\nUshbu kodni \`index.html\` nomi bilan saqlab, brauzerda ochsangiz darhol ishlaydi!`;
+    }
+
+    // IT va Dasturlashni o'rganish
+    if (/(it\s*(o'rgat|orgat|haqida|nima)|dasturlash(ni)?\s*(o'rgat|orgat|boshlash)|dasturchi\s*bo'lish)/.test(lower)) {
+      return `**IT va dasturlashni noldan o'rganish** bo'yicha eng samarali yo'l xaritasi:\n\n### 1. Asosiy yo'nalishlar:\n• **Frontend (Veb-saytlar ko'rinishi)**: HTML5, CSS3, JavaScript, React.\n• **Backend (Server va baza)**: Python (Django/FastAPI), Node.js, PostgreSQL.\n• **Mobil ilovalar**: React Native, Flutter, Kotlin, Swift.\n• **Sun'iy Intellekt (AI)**: Python, Machine Learning, Data Science.\n\n### 2. Boshlash uchun 4 qadam:\n1. **Bitta til tanlang**: Yangi boshlovchilar uchun eng yaxshisi — **Python** yoki **JavaScript**.\n2. **Har kuni 1–2 soat amaliyot qiling**: Nazariyadan ko'ra kod yozish muhimroq.\n3. **Ingliz tilini rivojlantiring**: Zamonaviy qo'llanmalar ingliz tilida.\n4. **Kichik loyihalar qiling**: Kalkulyator, To-Do ilova, shaxsiy portfolio sayt.\n\nQaysi yo'nalish sizga ko'proq qiziq? Aytsangiz, 1-darsdan boshlab tushuntiraman!`;
+    }
+
+    // Tarixiy shaxslar (tezkor boy javoblar)
+    if (lower.includes("amir temur")) {
+      return `**Sohibqiron Amir Temur (1336–1405)** — buyuk sarkarda, davlat arbobi va qudratli Temuriylar saltanati asoschisi.\n\n• **Tug'ilgan joyi:** Kesh (Shahrisabz) yaqinidagi Xo'ja Ilg'or qishlog'i (1336-yil 9-aprel).\n• **Poytaxti:** Samarqand shahri — ilm-fan va me'morchilik markaziga aylantirgan.\n• **Shiori:** *"Kuch — adolatdadir"*\n• **Merosi:** "Temur tuzuklari", Go'ri Amir, Bibixonim masjidi va Registon majmuasi poydevori.`;
+    }
+
+    if (lower.includes("alisher navoiy")) {
+      return `**Alisher Navoiy (1441–1501)** — buyuk o'zbek shoiri, mutafakkir, davlat arbobi va o'zbek adabiy tilining asoschisi.\n\n• **Unvoni:** *"G'azal mulkining sultoni"*.\n• **Bosh asari:** Turkiy tilda yaratilgan mashhur **"Xamsa"** (5 doston: Hayrat ul-abror, Farhod va Shirin, Layli va Majnun, Sab'ai sayyor, Saddi Iskandariy).\n• **Ilmiy asari:** "Muhokamat ul-lug'atayn" — turkiy tilning boyligini isbotlagan asar.`;
+    }
+
+    if (lower.includes("osmon") && (lower.includes("ko'k") || lower.includes("kok"))) {
+      return `Osmonning ko'k ko'rinishiga **Reley sochilishi (Rayleigh scattering)** hodisasi sabab bo'ladi.\n\n1. Quyosh nuri aslida kamalakning barcha ranglari aralashgan oq yorug'likdir.\n2. Atmosferaga kirganda, to'lqin uzunligi qisqa bo'lgan **ko'k nurlar** havodagi gaz molekulalarida qizil nurlarga qaraganda ancha kuchli sochiladi.\n3. Natijada biz butun osmonni moviy-ko'k rangda ko'ramiz.`;
+    }
+
+    if (lower.includes("suv") && lower.includes("formula")) {
+      return `Suvning kimyoviy formulasi — **H₂O**.\n\nU **2 ta vodorod (H)** va **1 ta kislorod (O)** atomining kovalent bog'lanishidan tashkil topgan.`;
+    }
+
+    if (lower.includes("sayyora") || lower.includes("quyosh sistemasi")) {
+      return `Quyosh sistemasida **8 ta sayyora** bor (Quyoshdan uzoqlashish tartibida):\n\n1. **Merkuriy** — eng kichik va Quyoshga eng yaqin.\n2. **Venera** — eng issiq sayyora.\n3. **Yer** — hayot mavjud yagona sayyora.\n4. **Mars** — "Qizil sayyora".\n5. **Yupiter** — eng ulkan gaz giganti.\n6. **Saturn** — halqalari bilan mashhur.\n7. **Uran** — sovuq muz giganti.\n8. **Neptun** — eng uzoq va shamolli sayyora.`;
+    }
+
+    // She'r / Tabrik / Ijodiy yozuv
+    if (/(^|\s)(sher|she'r|tabrik)\b/.test(lower)) {
+      if (lower.includes("tabrik")) {
+        return `Samimiy tabrik matni:\n\n**Assalomu alaykum! Sizni ushbu quvonchli kun bilan chin qalbimdan muborakbod etaman!** 🎉\n\nSizga mustahkam sog'lik, cheksiz baxt-saodat, oilaviy xotirjamlik va barcha ezgu maqsadlaringiz ro'yobini tilayman. Hayotingiz doimo yorug'lik va muvaffaqiyatlarga to'la bo'lsin!\n\nKimga atalganini (ona, do'st, ustoz) aytsangiz, yanada shaxsiylashtirib yozib beraman!`;
+      }
+      return `Siz uchun chiroyli she'r:\n\nIntilish bor yerda yorishar osmon,\nBilimdir insonga eng buyuk darmon.\nHar yangi qadamda ochilar imkon,\nKelajak sari boq, yuksalsin zamon.\n\nQaysi mavzuda (ona, vatan, do'stlik, sevgi) she'r yozishimni xohlaysiz?`;
+    }
+
+    // Reja va strategiya
+    if (/(biznes\s*reja|kunlik\s*reja|o'qish\s*reja|strategiya\s*tuz)/.test(lower)) {
+      return `**"${clean}"** bo'yicha amaliy reja:\n\n1. **1-bosqich — Maqsadni aniqlash**: Aniq natija va 14 kunlik muddat belgilang.\n2. **2-bosqich — Kundalik intizom**: Har kuni eng muhim 2 ta vazifani bajarishga e'tibor bering.\n3. **3-bosqich — Tahlil va rivojlanish**: Hafta oxirida natijalarni ko'rib chiqing va keyingisini rejalashtiring.\n\nQaysi aniq soha uchun batafsil reja tuzib beray?`;
+    }
   }
 
   // ==========================================
-  // --- 2. RUSSIAN (РУССКИЙ ЯЗЫК) KNOWLEDGE BASE ---
+  // --- 2. RUSSIAN (РУССКИЙ ЯЗЫК) SMART ENGINE ---
   // ==========================================
   if (lang === "ru") {
-    if (lower.includes("код") || lower.includes("программирование") || lower.includes("разработ") || lower.includes("it") || lower.includes("научи")) {
-      return `Привет! Полная дорожная карта для старта в **IT и программировании**:\n\n### 1. Выберите подходящее направление:\n• **Frontend (веб-интерфейсы)**: HTML5, CSS3, JavaScript, React, Tailwind CSS.\n• **Backend (серверная логика и базы данных)**: Python (Django/FastAPI), Node.js, Go, PostgreSQL.\n• **Мобильная разработка**: React Native, Flutter, Kotlin, Swift.\n• **Data Science & AI**: Python, Pandas, нейросети, Machine Learning.\n• **DevOps & Кибербезопасность**: Linux, Docker, сетевая безопасность.\n\n### 2. Первые 4 шага:\n1. Выберите один язык для старта: **Python** или **JavaScript**.\n2. Практикуйтесь ежедневно по 1-2 часа.\n3. Подтяните технический английский язык.\n4. Создавайте pet-проекты и выкладывайте их на GitHub.\n\nКакое направление вас больше привлекает? Напишите, и я подберу лучшие материалы!`;
+    if (/(как\s*тебя\s*зовут|твое\s*имя|твоё\s*имя|кто\s*ты|представься)/.test(lower)) {
+      return `Меня зовут **ORBYTE AI**! 🤖✨\n\nЯ твой персональный интеллектуальный ИИ-помощник в стиле ChatGPT, Gemini и Grok. Могу отвечать на вопросы, писать код, решать математику, переводить тексты и искать факты.\n\nА как тебя зовут? Чем я могу помочь сегодня?`;
     }
-
-    if (/(^|\s)(привет|здравствуйте|добрый день|доброе утро|добрый вечер|салют|хай)($|[\s,.!?])/i.test(lower)) {
-      return `Здравствуйте! Добро пожаловать в **ORBYTE AI**.\n\nЯ помогу вам решить любые задачи:\n• **IT и разработка**: написание и отладка кода, архитектура.\n• **Глубокий анализ (Deep Research)**: подробные аналитические отчеты.\n• **Умные заметки**: структурирование мыслей.\n• **Генерация арта**: концепты и 3D визуализации.\n• **Переводчик**: точный перевод на узбекский, русский и английский языки.\n\nКакую задачу решим сегодня?`;
+    if (/(как\s*дела|как\s*ты|что\s*нового)/.test(lower)) {
+      return `Отлично, спасибо! ⚡ Готов помочь тебе с любой задачей — кодом, учебой, идеями или расчетами. Как твои дела?`;
     }
-
-    return `Ответ по вашему вопросу **«${clean}»**:\n\n• **Суть вопроса**: Это важная тема, требующая структурированного и ясного понимания ключевых факторов.\n• **Ключевой аспект**: Системный подход позволяет получить наиболее точный и эффективный результат.\n• **Практический вывод**: Рекомендуется зафиксировать приоритетные шаги для решения задачи.\n\nЕсли у вас есть уточняющие вопросы по этой теме, я с удовольствием отвечу!`;
+    if (/(который\s*час|сколько\s*времени|какое\s*сегодня\s*число|какой\s*сегодня\s*день)/.test(lower)) {
+      return getLiveDateTimeReply("ru");
+    }
+    if (/^(привет|здравствуй|здравствуйте|добрый\s*(день|вечер|утро)|хай|салют)\b/.test(lower)) {
+      return `Здравствуйте! Добро пожаловать в **ORBYTE AI**. 👋\n\nЗадайте любой вопрос — я помогу с программированием, фактами, математикой, переводами или текстами!`;
+    }
+    if (/^(спасибо|благодарю|круто|супер)\b/.test(lower)) {
+      return `Пожалуйста! 😊 Если появятся еще вопросы, смело обращайтесь.`;
+    }
   }
 
   // ==========================================
-  // --- 3. ENGLISH KNOWLEDGE BASE ---
+  // --- 3. ENGLISH SMART ENGINE ---
   // ==========================================
-  if (/^(hi|hello|hey|good morning|good evening|greetings)\b/.test(lower)) {
-    return `Hey there! Welcome to **ORBYTE AI**.\n\nI can help you brainstorm strategies, run **Deep Research**, write clean code, analyze images, translate across Uzbek, Russian, English and 12+ languages, generate artwork concepts, or capture smart notes.\n\nWhat would you like to build or explore today?`;
+  if (lang === "en") {
+    if (/(what('s| is)\s*your\s*name|who\s*are\s*you|introduce\s*yourself)/.test(lower)) {
+      return `My name is **ORBYTE AI**! 🤖✨\n\nI'm your personal AI assistant inspired by ChatGPT, Gemini, and Grok. I can answer questions, write code, solve math, look up real facts, translate languages, and brainstorm ideas.\n\nWhat's your name, and how can I help you today?`;
+    }
+    if (/(how\s*are\s*you|how('s| is)\s*it\s*going|what('s| is)\s*up)/.test(lower)) {
+      return `I'm doing great, thanks for asking! ⚡ Ready to help you build, learn, or solve anything today. What's on your mind?`;
+    }
+    if (/(what\s*time\s*is\s*it|what('s| is)\s*today('s)?\s*date|current\s*time)/.test(lower)) {
+      return getLiveDateTimeReply("en");
+    }
+    if (/^(hi|hello|hey|good\s*(morning|afternoon|evening)|greetings)\b/.test(lower)) {
+      return `Hey there! Welcome to **ORBYTE AI**. 👋\n\nAsk me anything — coding, math, science, history, writing, or translation. What would you like to work on today?`;
+    }
+    if (/^(thanks|thank\s*you|thx|awesome|great)\b/.test(lower)) {
+      return `You're welcome! 😊 Let me know whenever you need help with anything else.`;
+    }
   }
 
-  if (lower.includes("code") || lower.includes("react") || lower.includes("javascript") || lower.includes("api") || lower.includes("bug") || lower.includes("programming")) {
-    return `Great engineering question! Here's a clean architectural approach for **${clean.slice(0, 68)}**:\n\n• **Separation of Concerns**: Keep stateful business logic inside dedicated context/hooks while keeping UI surfaces purely declarative.\n• **Resilient State & Fallbacks**: Validate inputs at boundaries and handle loading/empty states gracefully.\n• **Performance**: Memoize expensive derived lists and avoid unnecessary re-renders.\n\nShare your snippet or exact requirement and I'll write a production-ready implementation!`;
+  return null;
+}
+
+export function generateChatReply(prompt, currentLanguage = "uz", forcedLang = null, image = null) {
+  const clean = (prompt || "").trim();
+  const lang = forcedLang || detectLanguage(clean, currentLanguage);
+
+  const direct = matchDirectReply(clean, lang, image);
+  if (direct) return direct;
+
+  const math = solveSimpleMath(clean);
+  if (math) {
+    if (lang === "uz") {
+      return `Hisoblash natijasi:\n\n**${math.expr} = ${math.result}**\n\nNatija: **${math.result}**`;
+    }
+    if (lang === "ru") {
+      return `Результат вычисления:\n\n**${math.expr} = ${math.result}**`;
+    }
+    return `Calculation result:\n\n**${math.expr} = ${math.result}**`;
   }
 
-  if (currentLanguage === "uz") {
-    return `**"${clean}"** bo'yicha to'liq ma'lumot:\n\n• **Asosiy tushuncha**: Mazkur mavzu bo'yicha eng muhim tushunchalar va amaliy tavsiyalar tizimlashtirildi.\n• **Keyingi qadam**: Ushbu yo'nalishda amaliyot qilish va bosqichma-bosqich harakatlanish tavsiya etiladi.\n\nUshbu mavzu bo'yicha yana qanday savol yoki vazifangiz bor?`;
+  if (lang === "uz") {
+    return `Savolingizni tushundim: **"${clean}"**.\n\nHozir ilova **tezkor oflayn/ensiklopediya** rejimida ishlamoqda, shuning uchun erkin ijodiy savollarga to'liq ChatGPT / Gemini / Grok kabi javob olish uchun:\n\n1. Chap menyudan **AI Sozlamalari (Profil)** bo'limini oching.\n2. **⚡ Puter Free AI (GPT-4o / Gemini)** ni bir tugma bilan ulang *(bepul, API kalitsiz)* — yoki bepul **Google Gemini / Groq API kaliti** kiriting.\n\nShundan so'ng har qanday savolga xuddi ChatGPT, Gemini va Grok kabi 100% jonli va chuqur javob olasiz!`;
   }
 
-  return `Here is a comprehensive breakdown for **"${clean}"**:\n\n• **Core Principle**: Breaking this down into clear sub-goals unlocks faster progress and reliable results.\n• **Key Opportunity**: Grounding this in structured reasoning ensures practical and accurate outcomes.\n• **Immediate Next Step**: Focus on the highest-impact action first.\n\nFeel free to ask follow-up questions or explore any specific angle in detail!`;
+  if (lang === "ru") {
+    return `Я понял ваш вопрос: **«${clean}»**.\n\nСейчас приложение работает в базовом режиме без подключённой нейросети. Чтобы получать полноценные ответы уровня **ChatGPT / Gemini / Grok** на любые свободные вопросы:\n\n1. Откройте **Настройки AI** в меню слева.\n2. Подключите **⚡ Puter Free AI (GPT-4o / Gemini)** в один клик *(бесплатно, без API-ключа)* или введите бесплатный ключ **Google Gemini / Groq**.\n\nПосле этого я смогу свободно отвечать на любые темы!`;
+  }
+
+  return `I hear your question: **"${clean}"**.\n\nRight now the app is running in local/encyclopedia mode. To unlock full **ChatGPT / Gemini / Grok** conversational reasoning on any open-ended topic:\n\n1. Open **AI Settings** from the sidebar.\n2. Connect **⚡ Puter Free AI (GPT-4o / Gemini)** with one click *(free, no API key needed)* — or paste a free **Google Gemini / Groq** API key.\n\nOnce connected, I'll answer every prompt with full neural intelligence!`;
 }
 
 export function generateResearchReport(topic, depth = "Deep Synthesis") {

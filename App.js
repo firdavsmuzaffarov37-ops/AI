@@ -168,6 +168,16 @@ function AppShell() {
         document.head.appendChild(styleTag);
       }
 
+      // Inject Puter.js v2 SDK for optional free browser-native GPT-4o / Gemini / Claude AI
+      let puterScript = document.getElementById("orbyte-puter-sdk");
+      if (!puterScript) {
+        puterScript = document.createElement("script");
+        puterScript.id = "orbyte-puter-sdk";
+        puterScript.src = "https://js.puter.com/v2/";
+        puterScript.async = true;
+        document.head.appendChild(puterScript);
+      }
+
       document.body.style.backgroundColor = isDark ? "#050816" : "#F2F4FB";
     }
   }, [isDark]);
