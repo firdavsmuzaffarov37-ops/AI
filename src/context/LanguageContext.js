@@ -227,6 +227,7 @@ export function LanguageProvider({ children }) {
   const value = useMemo(
     () => ({
       currentLang,
+      language: currentLang,
       setLanguage,
       t,
       supportedLanguages: SUPPORTED_APP_LANGUAGES,

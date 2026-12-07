@@ -13,7 +13,6 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import {
-  ChevronLeft,
   History,
   MessageSquare,
   Plus,
@@ -124,19 +123,6 @@ export default function ChatScreen({ navigation }) {
           >
             <Plus size={15} color={isDark ? "#E0E7FF" : theme.accent} />
           </Pressable>
-
-          {isDesktop && !closeOnSelect && (
-            <Pressable
-              onPress={() => setShowHistoryPanel(false)}
-              accessibilityLabel="Collapse history"
-              style={[
-                styles.historyNewBtn,
-                { backgroundColor: theme.chipBg, borderColor: theme.glassBorder },
-              ]}
-            >
-              <ChevronLeft size={16} color={theme.textSecondary} />
-            </Pressable>
-          )}
         </View>
       </View>
 
@@ -280,15 +266,15 @@ export default function ChatScreen({ navigation }) {
             ]}
             showsVerticalScrollIndicator={false}
           >
-            {(activeConversation?.messages || []).map((msg) => (
+            {(Array.isArray(activeConversation?.messages) ? activeConversation.messages : []).map((msg, idx) => (
               <MessageBubble
-                key={msg.id}
+                key={msg?.id || `msg-${idx}`}
                 message={msg}
                 onSaveToNotes={handleSaveToNotes}
               />
             ))}
 
-            {isTyping && <TypingIndicator />}
+            {isTyping && <TypingIndicator label={t.thinking || "ORBYTE AI o'ylamoqda..."} />}
           </ScrollView>
 
           {/* Quick Follow-ups + Prompt Composer */}

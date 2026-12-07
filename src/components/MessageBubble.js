@@ -7,7 +7,8 @@ import { useTheme } from "../context/ThemeContext";
 import { useAppData } from "../context/AppDataContext";
 
 function FormattedText({ text, color, boldColor }) {
-  const parts = (text || "").split(/(\*\*[^*]+\*\*)/g);
+  const safeText = typeof text === "string" ? text : String(text || "");
+  const parts = safeText.split(/(\*\*[^*]+\*\*)/g);
   return (
     <Text style={[styles.messageText, { color }]}>
       {parts.map((part, idx) => {
@@ -47,6 +48,7 @@ export default function MessageBubble({ message, onSaveToNotes }) {
     ]).start();
   }, [fadeAnim, slideAnim]);
 
+  if (!message) return null;
   const isUser = message.role === "user";
 
   const handleCopy = async () => {
