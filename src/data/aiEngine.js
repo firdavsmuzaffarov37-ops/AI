@@ -32,9 +32,10 @@ export function detectLanguage(text, defaultLang = "uz") {
     "senga", "sen", "senda", "sendan", "seni", "sening", "senning", "san", "sani", "saning",
     "bizga", "biz", "bizda", "bizdan", "bizni", "bizning",
     "sizga", "siz", "sizda", "sizdan", "sizni", "sizning",
-    "ism", "isming", "ismin", "ismingiz", "kim", "kimsan", "kimsiz", "kimdir",
+    "ism", "isming", "ismin", "ismingiz", "ismim", "kim", "kimsan", "kmsan", "kimsiz", "kimdir",
     "orgat", "o'rgat", "o'rganish", "organish", "o'rganmoq", "organmoq",
-    "nima", "nimadir", "qanday", "qanaqa", "qayerda", "qayer", "qachon", "nega", "nechta", "qancha", "necha", "nechanchi",
+    "nima", "nma", "nimadir", "nmagap", "qanday", "qande", "qanaqa", "qayerda", "qayer", "qachon", "nega", "nmaga", "nechta", "qancha", "necha", "nechanchi",
+    "slm", "qales", "tinchmisan", "horma", "latifa", "hazil", "zerikdim", "ertak", "hikoya",
     "haqida", "kerak", "zarur", "boladi", "bo'ladi", "boladimi", "bo'ladimi", "bormi", "yoq", "yo'q",
     "yordam", "yordamchi", "yoz", "yozib", "yozing", "ber", "bering", "tarjima",
     "ishlash", "ishlaymiz", "ishlaydi", "ish", "ishlar", "dasturlash", "tizim", "savol", "javob",
@@ -165,7 +166,7 @@ function extractWikiSearchQuery(prompt) {
   const stripPatterns = [
     /^(menga|mengachi|iltimos|aytchi|aytib ber|tushuntirib ber|gapirib ber|yozib ber)\s+/gi,
     /\b(haqida ma'lumot ber|haqida malumot ber|haqida aytib ber|haqida gapirib ber|haqida yozib ber|haqida tushuntir|haqida ma'lumot|haqida malumot|haqida)\b/gi,
-    /\b(nima u|nima degani|nima edi|nima bo'ladi|nimadir|nima|kim edi|kim bo'lgan|kim u|kim|qayerda joylashgan|qayerda|qachon tug'ilgan|qachon|qanday ishlaydi|tushuntirib ber|tushuntir|aytib ber|gapirib ber)\b/gi,
+    /\b(nima u|nma u|nima degani|nma degani|nima edi|nima bo'ladi|nimadir|nima|nma|kim edi|kim bo'lgan|kim u|kim|qayerda joylashgan|qayerda|qachon tug'ilgan|qachon|qanday ishlaydi|tushuntirib ber|tushuntir|aytib ber|gapirib ber)\b/gi,
     /^(расскажи про|расскажи о|что такое|кто такой|кто такая|где находится|когда родился|объясни)\s+/gi,
     /^(tell me about|what is a|what is an|what is the|what is|what are|who is|who was|where is|explain|define)\s+/gi,
   ];
@@ -442,7 +443,7 @@ export async function generateChatReplyAsync({
   }
 
   // 7. Instant Conversational, Identity, Time/Date, Code & Direct Knowledge Match
-  const directMatch = matchDirectReply(effectivePrompt, detectedLang, image);
+  const directMatch = matchDirectReply(effectivePrompt, detectedLang, image, formattedHistory);
   if (directMatch) {
     return directMatch;
   }
@@ -468,7 +469,7 @@ export async function generateChatReplyAsync({
   return generateChatReply(effectivePrompt, currentLanguage, detectedLang, image);
 }
 
-function matchDirectReply(clean, lang, image) {
+function matchDirectReply(clean, lang, image, history = []) {
   const lower = (clean || "").toLowerCase().trim();
 
   // Vision Analysis if an image was attached
@@ -486,28 +487,53 @@ function matchDirectReply(clean, lang, image) {
   // --- 1. UZBEK (O'ZBEK TILI) SMART ENGINE ---
   // ==========================================
   if (lang === "uz") {
-    // AI Ismi va Kimligi ("senning ismin nima?", "isming nima?", "sen kimsan?")
+    // Foydalanuvchi o'z ismini aytsa ("mening ismim Firdavs", "ismim Ali")
+    const myNameMatch = clean.match(/(?:mening|maning|meni)?\s*ismim\s+([A-Za-zÀ-ÿ'`ʻ‘ʼ\-]{2,25})/i);
+    if (myNameMatch && !/(nima|nma|kim)/i.test(myNameMatch[1])) {
+      const userName = myNameMatch[1].charAt(0).toUpperCase() + myNameMatch[1].slice(1);
+      return `Tanishganimdan juda xursandman, **${userName}**! 🤝✨\n\nMen **ORBYTE AI** man. Sizga bugun qaysi mavzuda yordam beray — dasturlash, savol-javob, tarjima, hisob-kitob yoki yangi g'oyalar?`;
+    }
+
+    // Foydalanuvchi o'z ismini so'rasa ("mening ismim nima?")
+    if (/(mening|maning|meni)\s*ism(im|in)\s*(nima|nma|kim)/.test(lower)) {
+      const prevIntro = (history || [])
+        .filter((m) => m.role === "user")
+        .map((m) => (m.content || "").match(/(?:mening|maning|meni)?\s*ismim\s+([A-Za-zÀ-ÿ'`ʻ‘ʼ\-]{2,25})/i))
+        .find((m) => m && !/(nima|nma|kim)/i.test(m[1]));
+      if (prevIntro) {
+        const savedName = prevIntro[1].charAt(0).toUpperCase() + prevIntro[1].slice(1);
+        return `Albatta esimdasan! Sizning ismingiz — **${savedName}**. 😊`;
+      }
+      return `Hali ismingizni aytmadingiz! 😊 Ismingiz nima? Aytib qo'ysangiz, eslab qolaman.`;
+    }
+
+    // AI Ismi va Kimligi ("ismin nma", "senning ismin nima?", "isming nima?", "sen kimsan?", "kmsan")
     if (
-      /(ism(ing|in|ingiz)?|oting|noming)\s*(nima|kim)|^(sen|san|siz)\s*(kimsan|kimsiz)|o'zing(ni|izni)?\s*tanishtir|kim\s*(yaratgan|yasagan|qurgan)/.test(
+      /(ism(ing|in|ingiz)?|oting|noming)\s*(nima|nma|kim|km|qanaqa|qanday)|^(ism(ing|in|ingiz)?)\??$|^(sen|san|siz)?\s*(kimsan|kmsan|kimsiz|kim\s*san|kim\s*siz)|o'zing(ni|izni)?\s*tanishtir|kim\s*(yaratgan|yasagan|qurgan)/.test(
         lower
       )
     ) {
       return `Mening ismim — **ORBYTE AI**! 🤖✨\n\nMen ChatGPT, Gemini va Grok uslubida ishlaydigan shaxsiy sun'iy intellekt yordamchingizman.\n\n• **Nimalar qila olaman?** Savollaringizga javob beraman, dasturlash (IT) va kod yozishda yordam beraman, matematik misollarni yechaman, matnlarni tarjima qilaman hamda fakt va tarixiy ma'lumotlarni topib beraman.\n\nSizning ismingiz nima? Bugun qanday mavzuda yordam beray?`;
     }
 
-    // Hol-ahvol so'rash ("qalaysan", "yaxshimisan", "ishlar qalay", "nima gap")
-    if (/(qalaysan|qalesan|qalaysiz|qandaysiz|yaxshimisan|yaxshimisiz|ishlar\s*qalay|nima\s*gap|tuzukmisan)/.test(lower)) {
+    // Hol-ahvol so'rash ("qalaysan", "qales", "yaxshimisan", "ishlar qalay", "nima gap", "nma gap", "tinchmisan")
+    if (/(qalaysan|qalesan|qales|qalaysiz|qandaysan|qandaysiz|yaxshimisan|yaxshimisiz|ishlar\s*qalay|nima\s*gap|nma\s*gap|nmagap|tinchmisan|tuzukmisan|horma)/.test(lower)) {
       return `Rahmat, men a'lo darajadaman! ⚡ Sizning ishlaringiz qalay?\n\nBugun birgalikda nima ustida ishlaymiz — dasturlash, savol-javob, matn yozish yoki hisob-kitobmi?`;
     }
 
     // Salomlashish
-    if (/^(salom|assalomu alaykum|assalom|alaykum|xayrli\s*(tong|kun|kech)|privet|hi|hello)\b/.test(lower)) {
+    if (/^(salom|slm|assalomu alaykum|assalom|alaykum|xayrli\s*(tong|kun|kech)|privet|hi|hello)\b/.test(lower)) {
       return `Assalomu alaykum! **ORBYTE AI** ga xush kelibsiz. 👋\n\nMen sizga istalgan mavzuda yordam berishga tayyorman:\n• Savol-javob va faktlar (tarix, fan, geografiya)\n• Dasturlash va kod yozish (Python, JS, HTML, React)\n• Matematika va hisob-kitoblar\n• Tarjima, insho, she'r va rejalar tuzish\n\nMarhamat, savolingizni yozing!`;
     }
 
-    // Imkoniyatlar ("nima qila olasan", "qanday yordam bera olasan")
-    if (/(nima(lar)?\s*qila\s*olasan|nima(lar)?\s*qila\s*olasiz|qanday\s*yordam\s*bera|imkoniyatlaring)/.test(lower)) {
+    // Imkoniyatlar ("nima qila olasan", "nma qila olasan", "qanday yordam bera olasan")
+    if (/((nima|nma)(lar)?\s*qila\s*olasan|(nima|nma)(lar)?\s*qila\s*olasiz|qanday\s*yordam\s*bera|imkoniyatlaring)/.test(lower)) {
       return `Men **ORBYTE AI** sifatida sizga quyidagi yo'nalishlarda yordam bera olaman:\n\n1. **Savol-javob va Bilimlar**: Tarix, geografiya, fizika, biologiya va dunyo yangiliklari bo'yicha aniq ma'lumotlar.\n2. **IT va Dasturlash**: Python, JavaScript, HTML/CSS, React kodlarini yozish va tushuntirish.\n3. **Matematika**: Misollar, foizlar, ildizlar va formulalarni bir zumda hisoblash.\n4. **Ijodiy yozuv va Tarjima**: She'rlar, tabriklar, biznes rejalar hamda o'zbek/rus/ingliz tillariga tarjima.\n\nSinab ko'rish uchun istalgan savolingizni yozing!`;
+    }
+
+    // Latifa / hazil / zerikdim
+    if (/(latifa|hazil|kulgili|zerikdim|kuldir)/.test(lower)) {
+      return `Kayfiyatingizni ko'tarish uchun dasturchilar latifasi 😄:\n\n— O'g'lim, do'konga borib bitta non ol, agar tuxum bo'lsa 10 ta ol!\nDasturchi o'g'il uyga **10 ta non** ko'tarib qaytibdi.\n— Nega 10 ta non olding?!\n— Axir do'konda tuxum bor ekan-ku! 😂\n\nYana boshqa qiziqarli narsa yoki savol bormi?`;
     }
 
     // Vaqt va sana ("soat necha", "bugun qaysi kun", "bugungi sana")
