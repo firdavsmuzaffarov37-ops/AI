@@ -14,7 +14,6 @@ import {
   Bell,
   Check,
   Cpu,
-  Database,
   Eye,
   EyeOff,
   Globe,
@@ -30,7 +29,6 @@ import {
 } from "lucide-react-native";
 import GlassCard from "../components/GlassCard";
 import { generateChatReplyAsync } from "../data/aiEngine";
-import { SUPABASE_URL, checkSupabaseConnection } from "../services/supabase";
 import { useTheme } from "../context/ThemeContext";
 import { useAuth } from "../context/AuthContext";
 import { useAppData } from "../context/AppDataContext";
@@ -63,31 +61,6 @@ export default function ProfileSettingsScreen({ onOpenAuth }) {
   const [apiKey, setApiKey] = useState(aiSettings.apiKey || "");
   const [showApiKey, setShowApiKey] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
-  const [isTestingSupabase, setIsTestingSupabase] = useState(false);
-  const [supabaseConnected, setSupabaseConnected] = useState(true);
-
-  const handleTestSupabase = async () => {
-    setIsTestingSupabase(true);
-    showToast(currentLang === "uz" ? "Supabase tekshirilmoqda..." : "Checking Supabase...");
-    try {
-      const res = await checkSupabaseConnection();
-      setIsTestingSupabase(false);
-      if (res.ok) {
-        setSupabaseConnected(true);
-        showToast(
-          currentLang === "uz"
-            ? "Supabase muvaffaqiyatli ulandi! (HTTP 200 OK)"
-            : "Supabase connection verified! (HTTP 200 OK)",
-          "success"
-        );
-      } else {
-        showToast("Supabase: " + (res.error || "Ulanish xatosi"), "error");
-      }
-    } catch (e) {
-      setIsTestingSupabase(false);
-      showToast("Supabase: " + e.message, "error");
-    }
-  };
 
   const handleTestAi = async () => {
     setIsTesting(true);
@@ -326,67 +299,6 @@ export default function ProfileSettingsScreen({ onOpenAuth }) {
                 );
               })}
             </View>
-          </GlassCard>
-
-          {/* Supabase Cloud Database Card */}
-          <GlassCard padding={20} radius={24}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 8 }}>
-              <Database size={18} color="#34D399" />
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.cardHeading, { color: theme.text, marginBottom: 0 }]}>
-                  Supabase Cloud
-                </Text>
-                <Text style={{ color: "#34D399", fontSize: 11.5, fontWeight: "700", marginTop: 2 }}>
-                  ● Ulangan (Connected) · Auth & Storage Online
-                </Text>
-              </View>
-            </View>
-
-            <Text style={[styles.cardSub, { color: theme.textMuted }]}>
-              {currentLang === "uz"
-                ? "Loyiha URL va Publishable Key muvaffaqiyatli integratsiya qilindi."
-                : "Project URL and Publishable Key connected successfully."}
-            </Text>
-
-            <View
-              style={{
-                backgroundColor: isDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.04)",
-                padding: 10,
-                borderRadius: 12,
-                marginTop: 10,
-                borderWidth: 1,
-                borderColor: theme.glassBorder,
-              }}
-            >
-              <Text style={{ fontSize: 10.5, color: theme.textMuted, fontWeight: "700" }}>PROJECT URL</Text>
-              <Text style={{ fontSize: 12, color: theme.text, fontWeight: "700", marginTop: 2 }} numberOfLines={1}>
-                {SUPABASE_URL}
-              </Text>
-            </View>
-
-            <Pressable
-              onPress={handleTestSupabase}
-              disabled={isTestingSupabase}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 7,
-                backgroundColor: "rgba(16, 185, 129, 0.16)",
-                borderColor: "rgba(52, 211, 153, 0.35)",
-                borderWidth: 1,
-                borderRadius: 14,
-                paddingVertical: 9,
-                marginTop: 12,
-              }}
-            >
-              <Zap size={14} color="#34D399" />
-              <Text style={{ color: "#34D399", fontSize: 12.5, fontWeight: "700" }}>
-                {isTestingSupabase
-                  ? currentLang === "uz" ? "Tekshirilmoqda..." : "Checking..."
-                  : currentLang === "uz" ? "Supabase aloqasini sinash" : "Ping Supabase Connection"}
-              </Text>
-            </Pressable>
           </GlassCard>
 
           {/* AI Engine Preferences */}
