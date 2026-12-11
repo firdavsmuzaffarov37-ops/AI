@@ -22,6 +22,7 @@ import {
   PanelLeftOpen,
   PenTool,
   Search,
+  Settings,
   Sparkles,
   SquarePen,
   Sun,
@@ -381,13 +382,42 @@ export default function SidebarNav({
           )}
         </Pressable>
 
-        {/* User Card */}
-        <View
+        {/* AI Settings / Profile Button */}
+        <Pressable
+          onPress={() => onNavigate("Profile")}
+          style={[
+            styles.footerBtn,
+            collapsed && styles.navItemCollapsed,
+            activeRoute === "Profile" && {
+              backgroundColor: isDark ? "rgba(124, 58, 237, 0.25)" : "rgba(99, 102, 241, 0.14)",
+              borderRadius: 12,
+            },
+          ]}
+        >
+          <Settings
+            size={17}
+            color={activeRoute === "Profile" ? "#A78BFA" : theme.textSecondary}
+          />
+          {!collapsed && (
+            <Text
+              style={[
+                styles.footerBtnText,
+                { color: activeRoute === "Profile" ? theme.text : theme.textSecondary },
+              ]}
+            >
+              {t.aiSettings || "AI Sozlamalari"}
+            </Text>
+          )}
+        </Pressable>
+
+        {/* User Card (clicking opens Profile & AI Settings) */}
+        <Pressable
+          onPress={() => onNavigate("Profile")}
           style={[
             styles.userCard,
             {
               backgroundColor: isDark ? "rgba(255,255,255,0.04)" : "rgba(99,102,241,0.06)",
-              borderColor: theme.glassBorder,
+              borderColor: activeRoute === "Profile" ? "#A78BFA" : theme.glassBorder,
             },
             collapsed && styles.userCardCollapsed,
           ]}
@@ -409,7 +439,10 @@ export default function SidebarNav({
 
           {!collapsed && (
             <Pressable
-              onPress={handleSignOut}
+              onPress={(e) => {
+                if (e && e.stopPropagation) e.stopPropagation();
+                handleSignOut();
+              }}
               accessibilityLabel="Sign out"
               hitSlop={8}
               style={{ padding: 4 }}
@@ -417,7 +450,7 @@ export default function SidebarNav({
               <LogOut size={15} color={theme.textMuted} />
             </Pressable>
           )}
-        </View>
+        </Pressable>
       </View>
     </View>
   );

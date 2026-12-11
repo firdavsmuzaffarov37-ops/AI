@@ -516,6 +516,15 @@ function matchDirectReply(clean, lang, image, history = []) {
       return `Mening ismim — **ORBYTE AI**! 🤖✨\n\nMen ChatGPT, Gemini va Grok uslubida ishlaydigan shaxsiy sun'iy intellekt yordamchingizman.\n\n• **Nimalar qila olaman?** Savollaringizga javob beraman, dasturlash (IT) va kod yozishda yordam beraman, matematik misollarni yechaman, matnlarni tarjima qilaman hamda fakt va tarixiy ma'lumotlarni topib beraman.\n\nSizning ismingiz nima? Bugun qanday mavzuda yordam beray?`;
     }
 
+    // AI Yoshi, Tug'ilgan joyi, Shaxsiy savollar ("sen necha yoshsan", "qayerdansan", "qachon tug'ilgansan")
+    if (/(nech(a|i)\s*yosh|yoshing\s*(necha|nechta|qancha)|qachon\s*tug'ilgan|qachon\s*tugilgan)/.test(lower)) {
+      return `Men sun'iy intellekt (**ORBYTE AI**) bo'lganim uchun insonlar kabi yoshim yo'q — doim navqiron va 24/7 yangilanib boraman! ⚡🤖\n\nSizning yoshingiz nechada? Yana qanday savolingiz bor?`;
+    }
+
+    if (/(qayerdansan|qayerdansiz|qayerda\s*yashaysan|qayerda\s*yashaysiz|qayerda\s*tug'ilgan)/.test(lower)) {
+      return `Men bulutli serverlarda (**ORBYTE Cloud**) yashayman, lekin internet bor har bir joyda — sizning yoningizdaman! 🌍✨\n\nO'zbekistonning barcha hududlaridan va dunyoning istalgan nuqtasidan bemalol muloqot qilishingiz mumkin.`;
+    }
+
     // Hol-ahvol so'rash ("qalaysan", "qales", "yaxshimisan", "ishlar qalay", "nima gap", "nma gap", "tinchmisan")
     if (/(qalaysan|qalesan|qales|qalaysiz|qandaysan|qandaysiz|yaxshimisan|yaxshimisiz|ishlar\s*qalay|nima\s*gap|nma\s*gap|nmagap|tinchmisan|tuzukmisan|horma)/.test(lower)) {
       return `Rahmat, men a'lo darajadaman! ⚡ Sizning ishlaringiz qalay?\n\nBugun birgalikda nima ustida ishlaymiz — dasturlash, savol-javob, matn yozish yoki hisob-kitobmi?`;
