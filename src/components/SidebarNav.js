@@ -332,40 +332,8 @@ export default function SidebarNav({
         )}
       </ScrollView>
 
-      {/* 5. Footer: Language Switcher, Theme Toggle, Profile & Auth */}
+      {/* 5. Footer: Theme Toggle, AI Settings, Profile & Auth */}
       <View style={[styles.footer, { borderTopColor: theme.divider }]}>
-        {/* Language Selector (UZ | RU | EN) */}
-        {!collapsed && (
-          <View style={styles.langSelectorRow}>
-            {supportedLanguages.map((l) => {
-              const active = currentLang === l.code;
-              return (
-                <Pressable
-                  key={l.code}
-                  onPress={() => setLanguage(l.code)}
-                  style={[
-                    styles.langPill,
-                    {
-                      backgroundColor: active ? "rgba(124, 58, 237, 0.35)" : theme.chipBg,
-                      borderColor: active ? "#A78BFA" : theme.glassBorder,
-                    },
-                  ]}
-                >
-                  <Text style={styles.langFlagText}>{l.flag}</Text>
-                  <Text
-                    style={[
-                      styles.langCodeText,
-                      { color: active ? "#FFFFFF" : theme.textSecondary },
-                    ]}
-                  >
-                    {l.short}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        )}
-
         <Pressable
           onPress={toggleTheme}
           style={[styles.footerBtn, collapsed && styles.navItemCollapsed]}

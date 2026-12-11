@@ -62,10 +62,11 @@ export function detectLanguage(text, defaultLang = "uz") {
 
   // 4. English Vocabulary Check
   const englishWordSet = new Set([
-    "the", "is", "are", "and", "or", "to", "in", "for", "with", "about",
-    "how", "what", "why", "when", "where", "can", "could", "would", "you", "your",
-    "teach", "learn", "code", "programming", "help", "write", "create", "make",
-    "hello", "hi", "hey", "explain", "summarize", "build", "project", "design", "good"
+    "the", "is", "are", "am", "was", "were", "and", "or", "to", "in", "for", "with", "about",
+    "how", "what", "who", "why", "when", "where", "which", "can", "could", "would", "should",
+    "you", "your", "me", "my", "name", "old", "age", "time", "date", "today", "tell", "give",
+    "teach", "learn", "code", "programming", "help", "write", "create", "make", "please",
+    "hello", "hi", "hey", "thanks", "thank", "bye", "explain", "summarize", "build", "project", "design", "good"
   ]);
 
   let enCount = 0;
@@ -269,11 +270,13 @@ export async function generateChatReplyAsync({
   const apiKey = (aiSettings.apiKey || "").trim();
 
   const shortSystem =
-    detectedLang === "uz"
-      ? "Sen ORBYTE AI — ChatGPT, Gemini va Grok darajasidagi o'ta aqlli, samimiy va tezkor AI yordamchisan. Foydalanuvchi qanday savol bersa (oddiy suhbat, ism so'rash, dasturlash, fan, tarix, matematika, biznes, tarjima), faqat O'zbek tilida aniq, to'g'ri, tushunarli va chiroyli formatda javob ber. Hech qachon ingliz tiliga o'tib ketma."
+    "You are ORBYTE AI — a world-class AI assistant matching ChatGPT, Gemini, and Grok. " +
+    "STRICT RULE: Automatically detect the EXACT language of the user's latest message (Uzbek, Russian, English, Turkish, Arabic, Spanish, French, German, Japanese, Korean, Chinese, or ANY other language) and ALWAYS reply strictly and naturally in that exact same language. Never switch languages unless explicitly asked to translate. " +
+    (detectedLang === "uz"
+      ? "Foydalanuvchi O'zbek tilida yozdi — faqat sof, tushunarli va samimiy O'zbek tilida javob ber."
       : detectedLang === "ru"
-      ? "Ты ORBYTE AI — передовой ИИ уровня ChatGPT, Gemini и Grok. Отвечай на любые вопросы пользователя на русском языке точно, содержательно, вежливо и структурированно."
-      : "You are ORBYTE AI, a world-class AI assistant matching ChatGPT, Gemini, and Grok. Provide clear, insightful, accurate, and friendly answers in English.";
+      ? "Пользователь написал на русском языке — отвечай точно, вежливо и подробно на русском языке."
+      : "Reply clearly, accurately, and concisely in the exact language of the user's message.");
 
   const formattedHistory = (Array.isArray(history) ? history : [])
     .filter((m) => m && m.text)

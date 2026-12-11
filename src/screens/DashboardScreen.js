@@ -128,26 +128,6 @@ export default function DashboardScreen({ navigation }) {
         <View style={styles.mobileHeader}>
           <OrbyteLogo size={28} />
           <View style={styles.mobileHeaderRight}>
-            <View style={styles.topLangRow}>
-              {supportedLanguages.map((l) => (
-                <Pressable
-                  key={l.code}
-                  onPress={() => setLanguage(l.code)}
-                  style={[
-                    styles.topLangBtn,
-                    {
-                      backgroundColor: currentLang === l.code ? "rgba(124, 58, 237, 0.35)" : theme.glass,
-                      borderColor: currentLang === l.code ? "#A78BFA" : theme.glassBorder,
-                    },
-                  ]}
-                >
-                  <Text style={{ fontSize: 10, fontWeight: "700", color: currentLang === l.code ? "#FFFFFF" : theme.textMuted }}>
-                    {l.short}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-
             <Pressable
               onPress={toggleTheme}
               accessibilityLabel="Toggle theme"
