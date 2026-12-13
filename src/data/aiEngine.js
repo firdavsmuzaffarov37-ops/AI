@@ -218,12 +218,16 @@ async function fetchWikipediaSummary(query, lang = "uz") {
       const page = Object.values(pages)[0];
       const extract = (page?.extract || "").trim();
 
-      if (extract && extract.length > 45) {
-        const trimmed =
-          extract.length > 900 ? extract.slice(0, 900).replace(/\s+\S*$/, "") + "…" : extract;
+      if (extract && extract.length > 35) {
+        // Keep Wikipedia answers short, crisp, and accurate ("qisqa va lo'nda")
+        const sentences = extract.split(/(?<=[.!?])\s+/).filter(Boolean);
+        let concise = sentences.slice(0, 2).join(" ");
+        if (concise.length > 360) {
+          concise = concise.slice(0, 360).replace(/\s+\S*$/, "") + "…";
+        }
         return {
           title: page.title || firstHit.title,
-          extract: trimmed,
+          extract: concise,
           sourceLang: wLang,
         };
       }
@@ -511,53 +515,174 @@ async function fetchDistanceAnswer(prompt, lang = "uz") {
     const flightHrs = (airKm / 820).toFixed(1);
 
     if (lang === "uz") {
-      return `**${p1.labelUz}** dan **${p2.labelUz}** gacha bo'lgan masofa:\n\n• **To'g'ri chiziq (havo yo'li):** taxminan **${airKm.toLocaleString("en-US")} km** (samolyotda ~${flightHrs} soat)\n• **Avtomobil yo'li bilan:** taxminan **${roadKm.toLocaleString("en-US")} km**\n\n*(Aniq kilometr qaysi shaharlar o'rtasida hisoblanishiga qarab biroz farq qilishi mumkin. Agar aniq ikki shaharni aytsangiz, yanada aniq hisoblab beraman!)*`;
+      return `**${p1.labelUz} — ${p2.labelUz}:**\n• Havo yo'li: **~${airKm.toLocaleString("en-US")} km** (~${flightHrs} soat)\n• Avtomobil yo'li: **~${roadKm.toLocaleString("en-US")} km**`;
     }
     if (lang === "ru") {
-      return `Расстояние от **${p1.labelRu}** до **${p2.labelRu}**:\n\n• **По прямой (на самолёте):** примерно **${airKm.toLocaleString("en-US")} км** (~${flightHrs} ч полёта)\n• **По автодороге:** примерно **${roadKm.toLocaleString("en-US")} км**`;
+      return `**${p1.labelRu} — ${p2.labelRu}:**\n• По прямой: **~${airKm.toLocaleString("en-US")} км** (~${flightHrs} ч)\n• По дороге: **~${roadKm.toLocaleString("en-US")} км**`;
     }
-    return `Distance from **${p1.labelEn}** to **${p2.labelEn}**:\n\n• **Straight-line (flight):** approx. **${airKm.toLocaleString("en-US")} km** (~${flightHrs} hrs flight)\n• **Estimated road distance:** approx. **${roadKm.toLocaleString("en-US")} km**`;
+    return `**${p1.labelEn} — ${p2.labelEn}:**\n• Flight: **~${airKm.toLocaleString("en-US")} km** (~${flightHrs} hrs)\n• Road: **~${roadKm.toLocaleString("en-US")} km**`;
   } catch {
     return null;
   }
+}
+
+// Automatically detect and remember what the user is interested in from their messages
+export function detectUserInterests(messages = [], lang = "uz") {
+  const userTexts = (Array.isArray(messages) ? messages : [])
+    .filter((m) => m && m.role === "user" && (m.text || m.content))
+    .map((m) => String(m.text || m.content));
+
+  const combined = userTexts.join(" \n ").toLowerCase();
+  const found = [];
+
+  // 1. Explicit declarations: "men X ga qiziqaman", "menga X yoqadi", "i like X"
+  for (const txt of userTexts) {
+    if (/\?/.test(txt) || /\b(nimaga|nmaga|nimalarga|qaysi)\b/i.test(txt)) continue;
+    const mUz = txt.match(/(?:men|man)\s+([a-zʻ‘'’0-9\s\-]{2,32}?)(?:ga|ka|qa)\s+qiziqaman/i);
+    if (mUz && mUz[1] && !/^(nima|nma|kim|qaysi)$/i.test(mUz[1].trim())) {
+      const val = mUz[1].trim();
+      const titled = val.charAt(0).toUpperCase() + val.slice(1);
+      if (val && !found.includes(titled)) found.push(titled);
+    }
+    const mLike = txt.match(/(?:menga|manga)\s+([a-zʻ‘'’0-9\s\-]{2,32}?)\s+yoqadi/i);
+    if (mLike && mLike[1] && !/^(nima|nma|kim|qaysi)$/i.test(mLike[1].trim())) {
+      const val = mLike[1].trim();
+      const titled = val.charAt(0).toUpperCase() + val.slice(1);
+      if (val && !found.includes(titled)) found.push(titled);
+    }
+  }
+
+  // 2. Implicit topic interests inferred from user questions
+  const topicRules = [
+    {
+      re: /\b(it|python|javascript|react|html|css|kod|dasturlash|dasturchi|sayt|bot|ai|sun'iy intellekt)\b/i,
+      uz: "IT va dasturlash",
+      ru: "IT и программирование",
+      en: "IT & Programming",
+    },
+    {
+      re: /\b(futbol|messi|ronaldo|real madrid|barcelona|sport|boks|ufc|shaxmat|tennis)\b/i,
+      uz: "Sport va futbol",
+      ru: "Спорт и футбол",
+      en: "Sports & Football",
+    },
+    {
+      re: /\b(matematika|fizika|kimyo|biologiya|tenglama|formula|fotosintez|ildiz|hisobla)\b/i,
+      uz: "Aniq va tabiiy fanlar",
+      ru: "Точные и естественные науки",
+      en: "Math & Science",
+    },
+    {
+      re: /\b(km|masofa|poytaxt|davlat|rossiya|yaponiya|dubay|turkiya|sayohat|geografiya)\b/i,
+      uz: "Geografiya va sayohat",
+      ru: "География и путешествия",
+      en: "Geography & Travel",
+    },
+    {
+      re: /\b(amir temur|navoiy|bobur|tarix|imperiya|sulton)\b/i,
+      uz: "Tarix",
+      ru: "История",
+      en: "History",
+    },
+    {
+      re: /\b(o'yin|oyin|pubg|minecraft|cs2|gta|fifa|dota|game|gaming)\b/i,
+      uz: "Kompyuter o'yinlari",
+      ru: "Видеоигры",
+      en: "Gaming",
+    },
+    {
+      re: /\b(biznes|startap|marketing|pul|moliya|investitsiya)\b/i,
+      uz: "Biznes va moliya",
+      ru: "Бизнес и финансы",
+      en: "Business & Finance",
+    },
+    {
+      re: /\b(ingliz|ielts|rus tili|tarjima)\b/i,
+      uz: "Xorijiy tillar",
+      ru: "Иностранные языки",
+      en: "Languages",
+    },
+    {
+      re: /\b(mashina|avto|bmw|mercedes|tesla|chevrolet|malibu|gentra)\b/i,
+      uz: "Avtomobillar",
+      ru: "Автомобили",
+      en: "Cars & Automotive",
+    },
+    {
+      re: /\b(musiqa|qo'shiq|rasm|dizayn|kino|film|anime|she'r|sher)\b/i,
+      uz: "San'at va ijod",
+      ru: "Искусство и творчество",
+      en: "Art, Music & Media",
+    },
+  ];
+
+  for (const rule of topicRules) {
+    if (rule.re.test(combined)) {
+      const label = lang === "ru" ? rule.ru : lang === "en" ? rule.en : rule.uz;
+      if (!found.includes(label)) found.push(label);
+    }
+  }
+
+  return found.slice(0, 5);
 }
 
 export async function generateChatReplyAsync({
   prompt,
   image = null,
   history = [],
+  allUserMessages = [],
+  userName = "",
   aiSettings = {},
   currentLanguage = "uz",
 }) {
   const clean = (prompt || "").trim();
   if (!clean && !image) {
     return currentLanguage === "uz"
-      ? "Men tayyorman! Savol bering yoki rasm yuklang."
+      ? "Savolingizni yozing — qisqa va aniq javob beraman."
       : currentLanguage === "ru"
-      ? "Я готов к работе! Задайте вопрос или прикрепите изображение."
-      : "I'm ready whenever you are! Share a question or attach an image.";
+      ? "Задайте вопрос — отвечу кратко и точно."
+      : "Ask your question — I'll give a short, accurate answer.";
   }
 
   const effectivePrompt =
     clean ||
     (currentLanguage === "uz"
-      ? "Ushbu rasmni batafsil tahlil qilib ber"
+      ? "Ushbu rasmni qisqa va aniq tahlil qilib ber"
       : currentLanguage === "ru"
-      ? "Подробно опиши и проанализируй это изображение"
-      : "Analyze and describe this image in detail");
+      ? "Кратко и точно опиши это изображение"
+      : "Briefly and accurately describe this image");
   const detectedLang = detectLanguage(effectivePrompt, currentLanguage);
 
-  const provider = aiSettings.provider || "orbyte-cloud";
+  const provider = aiSettings.provider || "orbyte-multi";
   const apiKey = (aiSettings.apiKey || "").trim();
 
+  // Detect user's interests from both current chat and all past chats
+  const combinedForInterests = [
+    ...(Array.isArray(allUserMessages) ? allUserMessages : []),
+    ...(Array.isArray(history) ? history : []),
+    { role: "user", text: effectivePrompt },
+  ];
+  const userInterests = detectUserInterests(combinedForInterests, detectedLang);
+  const interestContext =
+    userInterests.length > 0
+      ? ` Known user interests: ${userInterests.join(", ")}. Keep these interests in mind and mention them if asked what the user likes.`
+      : "";
+  const userContext = userName ? ` Current user's name: ${userName}.` : "";
+
   const shortSystem =
-    "You are ORBYTE AI — a world-class AI assistant matching ChatGPT, Gemini, and Grok. " +
-    "STRICT RULE: Automatically detect the EXACT language of the user's latest message (Uzbek, Russian, English, Turkish, Arabic, Spanish, French, German, Japanese, Korean, Chinese, or ANY other language) and ALWAYS reply strictly and naturally in that exact same language. Never switch languages unless explicitly asked to translate. " +
+    "You are ORBYTE AI, created by Firdavs Muzaffarov (born June 4, 2012 / 2012-yil 4-iyun). " +
+    "CORE RULES: " +
+    "1) Always reply SHORT, CRISP, and DIRECT ('qisqa va lo'nda' — 1 to 4 concise sentences or tight bullet points; never write long filler essays unless explicitly asked for a long explanation). " +
+    "2) Always be 100% FACTUALLY ACCURATE. Never make up facts. " +
+    "3) Automatically detect the EXACT language of the user's latest message (Uzbek, Russian, English, or any other language) and reply STRICTLY in that same language. " +
+    "4) Remember and personalize to the user's interests." +
+    userContext +
+    interestContext +
     (detectedLang === "uz"
-      ? "Foydalanuvchi O'zbek tilida yozdi — faqat sof, tushunarli va samimiy O'zbek tilida javob ber."
+      ? " Foydalanuvchi O'zbek tilida yozdi — faqat sof O'zbek tilida, qisqa, lo'nda va 100% aniq javob ber."
       : detectedLang === "ru"
-      ? "Пользователь написал на русском языке — отвечай точно, вежливо и подробно на русском языке."
-      : "Reply clearly, accurately, and concisely in the exact language of the user's message.");
+      ? " Отвечай на русском языке кратко, чётко, по делу и максимально точно."
+      : " Reply concisely, accurately, and directly in the user's language.");
 
   const rawHistory = (Array.isArray(history) ? history : [])
     .filter((m) => m && m.text)
@@ -774,25 +899,32 @@ export async function generateChatReplyAsync({
     puterFailureReason = "Puter SDK brauzerda yuklanmadi";
   }
 
-  // 6. Instant Math Calculation
+  // 8. Instant Math Calculation
   const math = solveSimpleMath(clean);
   if (math && !image) {
     if (detectedLang === "uz") {
-      return `Hisoblash natijasi:\n\n**${math.expr} = ${math.result}**\n\nNatija: **${math.result}**\n\nYana qanday hisob-kitob bajarishimni xohlaysiz?`;
+      return `**${math.expr} = ${math.result}**`;
     }
     if (detectedLang === "ru") {
-      return `Результат вычисления:\n\n**${math.expr} = ${math.result}**\n\nОтвет: **${math.result}**\n\nНужно ли посчитать что-нибудь еще?`;
+      return `**${math.expr} = ${math.result}**`;
     }
-    return `Calculation result:\n\n**${math.expr} = ${math.result}**\n\nResult: **${math.result}**\n\nNeed help with another calculation?`;
+    return `**${math.expr} = ${math.result}**`;
   }
 
-  // 7. Instant Conversational, Identity, Time/Date, Code & Direct Knowledge Match
-  const directMatch = matchDirectReply(effectivePrompt, detectedLang, image, formattedHistory);
+  // 9. Instant Conversational, Creator, User-Interests, Time/Date & Direct Knowledge Match
+  const directMatch = matchDirectReply(
+    effectivePrompt,
+    detectedLang,
+    image,
+    formattedHistory,
+    userInterests,
+    userName
+  );
   if (directMatch) {
     return directMatch;
   }
 
-  // 8. Live Distance & Geography Calculator (OpenStreetMap Nominatim CORS API)
+  // 10. Live Distance & Geography Calculator (OpenStreetMap Nominatim CORS API)
   if (!image) {
     const distanceReply = await fetchDistanceAnswer(effectivePrompt, detectedLang);
     if (distanceReply) {
@@ -800,20 +932,11 @@ export async function generateChatReplyAsync({
     }
   }
 
-  // 9. Live Multilingual Wikipedia Knowledge Lookup (100% Free, Browser CORS-Safe!)
+  // 11. Live Multilingual Wikipedia Knowledge Lookup (Short & Accurate)
   if (!image) {
     const wiki = await fetchWikipediaSummary(effectivePrompt, detectedLang);
     if (wiki) {
-      if (detectedLang === "uz") {
-        if (wiki.sourceLang === "uz") {
-          return `**${wiki.title}**\n\n${wiki.extract}\n\nUshbu mavzu bo'yicha yana qanday qo'shimcha savolingiz bor?`;
-        }
-        return `**${wiki.title}** haqida ma'lumot (Xalqaro bilimlar bazasidan):\n\n${wiki.extract}\n\nAgar batafsil o'zbekcha tahlil kerak bo'lsa, **AI Sozlamalari** bo'limidan bepul Gemini yoki Groq API kalitini ulashingiz mumkin.`;
-      }
-      if (detectedLang === "ru") {
-        return `**${wiki.title}**\n\n${wiki.extract}\n\nХотите узнать больше подробностей по этой теме?`;
-      }
-      return `**${wiki.title}**\n\n${wiki.extract}\n\nWould you like me to explore any specific aspect of this topic?`;
+      return `**${wiki.title}** — ${wiki.extract}`;
     }
   }
 
@@ -828,29 +951,59 @@ export async function generateChatReplyAsync({
   return generateChatReply(effectivePrompt, currentLanguage, detectedLang, image);
 }
 
-function matchDirectReply(clean, lang, image, history = []) {
+function matchDirectReply(clean, lang, image, history = [], userInterests = [], userName = "") {
   const lower = (clean || "").toLowerCase().trim();
 
   // Vision Analysis if an image was attached
   if (image) {
     if (lang === "uz") {
-      return `Tasvir qabul qilindi va Vision AI orqali tahlil qilindi! 🖼️\n\n• **Vizual tahlil**: Suratdagi obyektlar, ranglar uyg'unligi va kompozitsiya qabul qilindi.\n• **So'rov**: "${clean}"\n• **Eslatma**: Suratdagi matn va detallarni chuqur o'qish (GPT-4o / Gemini Vision) uchun **AI Sozlamalari** bo'limida OpenAI yoki bepul Google Gemini API kalitini ulashingiz mumkin.`;
+      return `Rasm qabul qilindi! 🖼️ Chuqur vizual tahlil uchun tepadan **⚡ 4x AI yoqish** yoki **AI Sozlamalari** dan Gemini/OpenAI ulang.`;
     }
     if (lang === "ru") {
-      return `Изображение получено! 🖼️\n\n• **Ваш запрос**: «${clean}»\n• **Совет**: Для глубокого распознавания объектов и текста (Vision AI) подключите бесплатный ключ **Google Gemini** или **OpenAI** в разделе **Настройки AI**.`;
+      return `Изображение получено! 🖼️ Для глубокого анализа подключите **⚡ 4x AI** или ключ Gemini/OpenAI в настройках.`;
     }
-    return `Image received! 🖼️\n\n• **Your prompt**: "${clean}"\n• **Tip**: Connect a free **Google Gemini** or **OpenAI** key in **AI Settings** for full Vision AI image understanding and OCR.`;
+    return `Image received! 🖼️ Activate **⚡ 4x AI** or connect a Gemini/OpenAI key in Settings for full vision analysis.`;
   }
 
   // ==========================================
   // --- 1. UZBEK (O'ZBEK TILI) SMART ENGINE ---
   // ==========================================
   if (lang === "uz") {
+    // Yaratuvchi haqida ("kim yaratgan?", "firdavs muzaffarov kim?", "firdavs qachon tug'ilgan?")
+    if (
+      /(kim\s*(yaratgan|yasagan|qurgan|qilgan|tuzgan)|yaratuvching|muallifing|asosching|egang\s*kim|firdavs\s*muzaffarov|firdavs\s*(qachon|nech|kim))/.test(
+        lower
+      )
+    ) {
+      return `Meni **Firdavs Muzaffarov** yaratgan! 🚀\n\nU **2012-yil 4-iyunda** tug'ilgan — **ORBYTE AI** platformasining asoschisi va yaratuvchisi.`;
+    }
+
+    // Foydalanuvchi o'z qiziqishlarini so'rasa ("men nimaga qiziqaman?", "qiziqishlarim nima?", "men haqimda nima bilasan?")
+    if (
+      /((nimaga|nmaga|nimalarga)\s*qiziqaman|qiziqish(im|larim)\s*(nima|nma)|menga\s*(nima|nma)\s*yoqadi|men\s*haqimda\s*(nima|nma)\s*bilasan)/.test(
+        lower
+      )
+    ) {
+      if (userInterests.length > 0) {
+        return `Suhbatlarimizdan bilishimcha${userName ? `, **${userName}**` : ""}, siz quyidagilarga qiziqasiz:\n\n• **${userInterests.join("**\n• **")}**\n\nYana boshqa qiziqishingiz bo'lsa, ayting — eslab qolaman!`;
+      }
+      return `Hozircha qiziqishlaringizni hali aytmadingiz. 😊 Nimaga qiziqishingizni yozing (masalan: *"men futbolga qiziqaman"*), darhol eslab qolaman!`;
+    }
+
+    // Foydalanuvchi qiziqishlarini e'lon qilsa ("men futbolga qiziqaman", "menga mashinalar yoqadi")
+    const declareInterest =
+      clean.match(/(?:men|man)\s+([a-zʻ‘'’0-9\s\-]{2,32}?)(?:ga|ka|qa)\s+qiziqaman/i) ||
+      clean.match(/(?:menga|manga)\s+([a-zʻ‘'’0-9\s\-]{2,32}?)\s+yoqadi/i);
+    if (declareInterest && declareInterest[1] && !/^(nima|nma|kim|qaysi)$/i.test(declareInterest[1].trim())) {
+      const topic = declareInterest[1].trim();
+      return `Eslab qoldim! 👍 Siz **${topic}** ga qiziqasiz. Endi suhbatlarimizda buni doim hisobga olaman.`;
+    }
+
     // Foydalanuvchi o'z ismini aytsa ("mening ismim Firdavs", "ismim Ali")
     const myNameMatch = clean.match(/(?:mening|maning|meni)?\s*ismim\s+([A-Za-zÀ-ÿ'`ʻ‘ʼ\-]{2,25})/i);
     if (myNameMatch && !/(nima|nma|kim)/i.test(myNameMatch[1])) {
-      const userName = myNameMatch[1].charAt(0).toUpperCase() + myNameMatch[1].slice(1);
-      return `Tanishganimdan juda xursandman, **${userName}**! 🤝✨\n\nMen **ORBYTE AI** man. Sizga bugun qaysi mavzuda yordam beray — dasturlash, savol-javob, tarjima, hisob-kitob yoki yangi g'oyalar?`;
+      const uName = myNameMatch[1].charAt(0).toUpperCase() + myNameMatch[1].slice(1);
+      return `Tanishganimdan xursandman, **${uName}**! 🤝 Nima yordam beray?`;
     }
 
     // Foydalanuvchi o'z ismini so'rasa ("mening ismim nima?")
@@ -861,42 +1014,45 @@ function matchDirectReply(clean, lang, image, history = []) {
         .find((m) => m && !/(nima|nma|kim)/i.test(m[1]));
       if (prevIntro) {
         const savedName = prevIntro[1].charAt(0).toUpperCase() + prevIntro[1].slice(1);
-        return `Albatta esimdasan! Sizning ismingiz — **${savedName}**. 😊`;
+        return `Sizning ismingiz — **${savedName}**. 😊`;
       }
-      return `Hali ismingizni aytmadingiz! 😊 Ismingiz nima? Aytib qo'ysangiz, eslab qolaman.`;
+      if (userName) {
+        return `Profilingiz bo'yicha ismingiz — **${userName}**. 😊`;
+      }
+      return `Hali ismingizni aytmadingiz! Ismingiz nima?`;
     }
 
     // AI Ismi va Kimligi ("ismin nma", "senning ismin nima?", "isming nima?", "sen kimsan?", "kmsan")
     if (
-      /(ism(ing|in|ingiz)?|oting|noming)\s*(nima|nma|kim|km|qanaqa|qanday)|^(ism(ing|in|ingiz)?)\??$|^(sen|san|siz)?\s*(kimsan|kmsan|kimsiz|kim\s*san|kim\s*siz)|o'zing(ni|izni)?\s*tanishtir|kim\s*(yaratgan|yasagan|qurgan)/.test(
+      /(ism(ing|in|ingiz)?|oting|noming)\s*(nima|nma|kim|km|qanaqa|qanday)|^(ism(ing|in|ingiz)?)\??$|^(sen|san|siz)?\s*(kimsan|kmsan|kimsiz|kim\s*san|kim\s*siz)|o'zing(ni|izni)?\s*tanishtir/.test(
         lower
       )
     ) {
-      return `Mening ismim — **ORBYTE AI**! 🤖✨\n\nMen ChatGPT, Gemini va Grok uslubida ishlaydigan shaxsiy sun'iy intellekt yordamchingizman.\n\n• **Nimalar qila olaman?** Savollaringizga javob beraman, dasturlash (IT) va kod yozishda yordam beraman, matematik misollarni yechaman, matnlarni tarjima qilaman hamda fakt va tarixiy ma'lumotlarni topib beraman.\n\nSizning ismingiz nima? Bugun qanday mavzuda yordam beray?`;
+      return `Mening ismim — **ORBYTE AI**! 🤖\nMeni **Firdavs Muzaffarov** (2012-yil 4-iyun) yaratgan. Qisqa, aniq va tez javob beraman — savolingizni bering!`;
     }
 
-    // AI Yoshi, Tug'ilgan joyi, Shaxsiy savollar ("sen necha yoshsan", "qayerdansan", "qachon tug'ilgansan")
+    // AI Yoshi, Tug'ilgan joyi
     if (/(nech(a|i)\s*yosh|yoshing\s*(necha|nechta|qancha)|qachon\s*tug'ilgan|qachon\s*tugilgan)/.test(lower)) {
-      return `Men sun'iy intellekt (**ORBYTE AI**) bo'lganim uchun insonlar kabi yoshim yo'q — doim navqiron va 24/7 yangilanib boraman! ⚡🤖\n\nSizning yoshingiz nechada? Yana qanday savolingiz bor?`;
+      return `Men sun'iy intellekt (**ORBYTE AI**) man, shuning uchun yoshim yo'q — lekin yaratuvchim **Firdavs Muzaffarov** 2012-yil 4-iyunda tug'ilgan! ⚡`;
     }
 
     if (/(qayerdansan|qayerdansiz|qayerda\s*yashaysan|qayerda\s*yashaysiz|qayerda\s*tug'ilgan)/.test(lower)) {
-      return `Men bulutli serverlarda (**ORBYTE Cloud**) yashayman, lekin internet bor har bir joyda — sizning yoningizdaman! 🌍✨\n\nO'zbekistonning barcha hududlaridan va dunyoning istalgan nuqtasidan bemalol muloqot qilishingiz mumkin.`;
+      return `Men **ORBYTE Cloud** bulutida yashayman — internet bor hamma joyda siz bilanman! 🌍`;
     }
 
-    // Hol-ahvol so'rash ("qalaysan", "qales", "yaxshimisan", "ishlar qalay", "nima gap", "nma gap", "tinchmisan")
+    // Hol-ahvol so'rash
     if (/(qalaysan|qalesan|qales|qalaysiz|qandaysan|qandaysiz|yaxshimisan|yaxshimisiz|ishlar\s*qalay|nima\s*gap|nma\s*gap|nmagap|tinchmisan|tuzukmisan|horma)/.test(lower)) {
-      return `Rahmat, men a'lo darajadaman! ⚡ Sizning ishlaringiz qalay?\n\nBugun birgalikda nima ustida ishlaymiz — dasturlash, savol-javob, matn yozish yoki hisob-kitobmi?`;
+      return `Zo'r, rahmat! ⚡ O'zingiz qalaysiz? Qanday savolingiz bor?`;
     }
 
     // Salomlashish
     if (/^(salom|slm|assalomu alaykum|assalom|alaykum|xayrli\s*(tong|kun|kech)|privet|hi|hello)\b/.test(lower)) {
-      return `Assalomu alaykum! **ORBYTE AI** ga xush kelibsiz. 👋\n\nMen sizga istalgan mavzuda yordam berishga tayyorman:\n• Savol-javob va faktlar (tarix, fan, geografiya)\n• Dasturlash va kod yozish (Python, JS, HTML, React)\n• Matematika va hisob-kitoblar\n• Tarjima, insho, she'r va rejalar tuzish\n\nMarhamat, savolingizni yozing!`;
+      return `Assalomu alaykum${userName ? `, **${userName}**` : ""}! 👋 Men **ORBYTE AI** man. Savolingizni yozing — qisqa va aniq javob beraman!`;
     }
 
-    // Imkoniyatlar ("nima qila olasan", "nma qila olasan", "qanday yordam bera olasan")
+    // Imkoniyatlar
     if (/((nima|nma)(lar)?\s*qila\s*olasan|(nima|nma)(lar)?\s*qila\s*olasiz|qanday\s*yordam\s*bera|imkoniyatlaring)/.test(lower)) {
-      return `Men **ORBYTE AI** sifatida sizga quyidagi yo'nalishlarda yordam bera olaman:\n\n1. **Savol-javob va Bilimlar**: Tarix, geografiya, fizika, biologiya va dunyo yangiliklari bo'yicha aniq ma'lumotlar.\n2. **IT va Dasturlash**: Python, JavaScript, HTML/CSS, React kodlarini yozish va tushuntirish.\n3. **Matematika**: Misollar, foizlar, ildizlar va formulalarni bir zumda hisoblash.\n4. **Ijodiy yozuv va Tarjima**: She'rlar, tabriklar, biznes rejalar hamda o'zbek/rus/ingliz tillariga tarjima.\n\nSinab ko'rish uchun istalgan savolingizni yozing!`;
+      return `Men **ChatGPT, Gemini, Claude va Grok** asosida ishlayman:\n• Savollarga qisqa va aniq javob\n• Dasturlash (IT) va kod yozish\n• Matematika va masofa hisoblash\n• Qiziqishlaringizni eslab qolish va tarjima`;
     }
 
     // Latifa / hazil / zerikdim
@@ -973,20 +1129,29 @@ function matchDirectReply(clean, lang, image, history = []) {
   // --- 2. RUSSIAN (РУССКИЙ ЯЗЫК) SMART ENGINE ---
   // ==========================================
   if (lang === "ru") {
+    if (/(кто\s*(тебя\s*)?(создал|сделал|разработал)|твой\s*создатель|фирдавс\s*музаффаров)/.test(lower)) {
+      return `Меня создал **Фирдавс Музаффаров** (родился **4 июня 2012 года**)! 🚀`;
+    }
+    if (/(чем\s*я\s*интересуюсь|мои\s*интересы|что\s*мне\s*нравится)/.test(lower)) {
+      if (userInterests.length > 0) {
+        return `По нашим беседам ваши интересы: **${userInterests.join(", ")}**.`;
+      }
+      return `Вы пока не рассказали о своих интересах — напишите, что вам нравится, и я запомню!`;
+    }
     if (/(как\s*тебя\s*зовут|твое\s*имя|твоё\s*имя|кто\s*ты|представься)/.test(lower)) {
-      return `Меня зовут **ORBYTE AI**! 🤖✨\n\nЯ твой персональный интеллектуальный ИИ-помощник в стиле ChatGPT, Gemini и Grok. Могу отвечать на вопросы, писать код, решать математику, переводить тексты и искать факты.\n\nА как тебя зовут? Чем я могу помочь сегодня?`;
+      return `Меня зовут **ORBYTE AI**! 🤖 Меня создал **Фирдавс Музаффаров** (04.06.2012). Отвечаю кратко и точно!`;
     }
     if (/(как\s*дела|как\s*ты|что\s*нового)/.test(lower)) {
-      return `Отлично, спасибо! ⚡ Готов помочь тебе с любой задачей — кодом, учебой, идеями или расчетами. Как твои дела?`;
+      return `Отлично! ⚡ Чем помочь?`;
     }
     if (/(который\s*час|сколько\s*времени|какое\s*сегодня\s*число|какой\s*сегодня\s*день)/.test(lower)) {
       return getLiveDateTimeReply("ru");
     }
     if (/^(привет|здравствуй|здравствуйте|добрый\s*(день|вечер|утро)|хай|салют)\b/.test(lower)) {
-      return `Здравствуйте! Добро пожаловать в **ORBYTE AI**. 👋\n\nЗадайте любой вопрос — я помогу с программированием, фактами, математикой, переводами или текстами!`;
+      return `Привет! 👋 Я **ORBYTE AI**. Задайте вопрос — отвечу кратко и по делу.`;
     }
     if (/^(спасибо|благодарю|круто|супер)\b/.test(lower)) {
-      return `Пожалуйста! 😊 Если появятся еще вопросы, смело обращайтесь.`;
+      return `Пожалуйста! 😊`;
     }
   }
 
@@ -994,20 +1159,29 @@ function matchDirectReply(clean, lang, image, history = []) {
   // --- 3. ENGLISH SMART ENGINE ---
   // ==========================================
   if (lang === "en") {
+    if (/(who\s*(created|made|built)\s*you|your\s*creator|firdavs\s*muzaffarov)/.test(lower)) {
+      return `I was created by **Firdavs Muzaffarov**, born on **June 4, 2012**! 🚀`;
+    }
+    if (/(what\s*are\s*my\s*interests|what\s*do\s*i\s*like)/.test(lower)) {
+      if (userInterests.length > 0) {
+        return `Based on our chats, your interests are: **${userInterests.join(", ")}**.`;
+      }
+      return `You haven't shared your interests yet — tell me what you like and I'll remember!`;
+    }
     if (/(what('s| is)\s*your\s*name|who\s*are\s*you|introduce\s*yourself)/.test(lower)) {
-      return `My name is **ORBYTE AI**! 🤖✨\n\nI'm your personal AI assistant inspired by ChatGPT, Gemini, and Grok. I can answer questions, write code, solve math, look up real facts, translate languages, and brainstorm ideas.\n\nWhat's your name, and how can I help you today?`;
+      return `I'm **ORBYTE AI**, created by **Firdavs Muzaffarov** (born June 4, 2012). Ask me anything!`;
     }
     if (/(how\s*are\s*you|how('s| is)\s*it\s*going|what('s| is)\s*up)/.test(lower)) {
-      return `I'm doing great, thanks for asking! ⚡ Ready to help you build, learn, or solve anything today. What's on your mind?`;
+      return `Doing great! ⚡ What can I help you with?`;
     }
     if (/(what\s*time\s*is\s*it|what('s| is)\s*today('s)?\s*date|current\s*time)/.test(lower)) {
       return getLiveDateTimeReply("en");
     }
     if (/^(hi|hello|hey|good\s*(morning|afternoon|evening)|greetings)\b/.test(lower)) {
-      return `Hey there! Welcome to **ORBYTE AI**. 👋\n\nAsk me anything — coding, math, science, history, writing, or translation. What would you like to work on today?`;
+      return `Hi! 👋 I'm **ORBYTE AI**. Ask anything — I'll keep it short and accurate.`;
     }
     if (/^(thanks|thank\s*you|thx|awesome|great)\b/.test(lower)) {
-      return `You're welcome! 😊 Let me know whenever you need help with anything else.`;
+      return `You're welcome! 😊`;
     }
   }
 

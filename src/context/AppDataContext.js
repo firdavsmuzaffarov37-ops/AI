@@ -252,10 +252,16 @@ export function AppDataProvider({ children }) {
 
       setIsTyping(true);
       try {
+        const allUserMsgs = (Array.isArray(conversations) ? conversations : [])
+          .flatMap((c) => (Array.isArray(c.messages) ? c.messages : []))
+          .filter((m) => m && m.role === "user");
+
         const replyText = await generateChatReplyAsync({
           prompt: clean,
           image: attachedImage,
           history: historyMessages,
+          allUserMessages: allUserMsgs,
+          userName: user?.fullName || user?.username || "",
           aiSettings,
           currentLanguage: currentLang,
         });
@@ -305,7 +311,7 @@ export function AppDataProvider({ children }) {
 
       return convId;
     },
-    [activeConversationId, aiSettings]
+    [activeConversationId, aiSettings, conversations, user]
   );
 
   const deleteConversation = useCallback(
