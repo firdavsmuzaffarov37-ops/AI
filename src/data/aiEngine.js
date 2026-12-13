@@ -241,6 +241,224 @@ function parseDataUrl(dataUrl) {
   return { mimeType: match[1], data: match[2] };
 }
 
+// Extract clean text from any Puter.js v2 response structure
+function extractPuterText(res) {
+  if (!res) return "";
+  if (typeof res === "string") return res.trim();
+  if (typeof res?.message?.content === "string") return res.message.content.trim();
+  if (Array.isArray(res?.message?.content)) {
+    return res.message.content
+      .map((part) => (typeof part === "string" ? part : part?.text || ""))
+      .join("")
+      .trim();
+  }
+  if (typeof res?.text === "string") return res.text.trim();
+  if (typeof res?.choices?.[0]?.message?.content === "string") {
+    return res.choices[0].message.content.trim();
+  }
+  if (typeof res?.toString === "function") {
+    const str = res.toString();
+    if (str && str !== "[object Object]") return str.trim();
+  }
+  return "";
+}
+
+// Call Puter.js v2 with resilient fallbacks across default & specific models
+async function callPuterAi({ systemPrompt, history, prompt }) {
+  if (typeof window === "undefined" || !window.puter?.ai?.chat) {
+    return { text: null, error: "Puter SDK not loaded" };
+  }
+
+  const messages = [
+    { role: "system", content: systemPrompt },
+    ...history,
+    { role: "user", content: prompt },
+  ];
+  const singlePrompt = `${systemPrompt}\n\nFoydalanuvchi savoli: ${prompt}`;
+
+  const attempts = [
+    () => window.puter.ai.chat(messages),
+    () => window.puter.ai.chat(messages, { model: "gpt-4o-mini" }),
+    () => window.puter.ai.chat(messages, { model: "gemini-2.0-flash" }),
+    () => window.puter.ai.chat(singlePrompt),
+  ];
+
+  let lastErr = null;
+  for (const run of attempts) {
+    try {
+      const res = await run();
+      const text = extractPuterText(res);
+      if (text && text.length > 0) {
+        return { text, error: null };
+      }
+    } catch (err) {
+      lastErr = err?.message || (typeof err === "string" ? err : JSON.stringify(err));
+    }
+  }
+  return { text: null, error: lastErr || "Puter AI javob qaytarmadi" };
+}
+
+// Normalize Uzbek / Russian / English place names & typos with exact coordinates for instant distance calculation
+const PLACE_ALIASES = {
+  uzzb: { query: "Tashkent, Uzbekistan", lat: 41.2995, lon: 69.2401, labelUz: "O'zbekiston (Toshkent)", labelRu: "Узбекистан (Ташкент)", labelEn: "Uzbekistan (Tashkent)" },
+  uzb: { query: "Tashkent, Uzbekistan", lat: 41.2995, lon: 69.2401, labelUz: "O'zbekiston (Toshkent)", labelRu: "Узбекистан (Ташкент)", labelEn: "Uzbekistan (Tashkent)" },
+  "o'zb": { query: "Tashkent, Uzbekistan", lat: 41.2995, lon: 69.2401, labelUz: "O'zbekiston (Toshkent)", labelRu: "Узбекистан (Ташкент)", labelEn: "Uzbekistan (Tashkent)" },
+  ozb: { query: "Tashkent, Uzbekistan", lat: 41.2995, lon: 69.2401, labelUz: "O'zbekiston (Toshkent)", labelRu: "Узбекистан (Ташкент)", labelEn: "Uzbekistan (Tashkent)" },
+  "o'zbekiston": { query: "Tashkent, Uzbekistan", lat: 41.2995, lon: 69.2401, labelUz: "O'zbekiston (Toshkent)", labelRu: "Узбекистан (Ташкент)", labelEn: "Uzbekistan (Tashkent)" },
+  ozbekiston: { query: "Tashkent, Uzbekistan", lat: 41.2995, lon: 69.2401, labelUz: "O'zbekiston (Toshkent)", labelRu: "Узбекистан (Ташкент)", labelEn: "Uzbekistan (Tashkent)" },
+  uzbekistan: { query: "Tashkent, Uzbekistan", lat: 41.2995, lon: 69.2401, labelUz: "O'zbekiston (Toshkent)", labelRu: "Узбекистан (Ташкент)", labelEn: "Uzbekistan (Tashkent)" },
+  узбекистан: { query: "Tashkent, Uzbekistan", lat: 41.2995, lon: 69.2401, labelUz: "O'zbekiston (Toshkent)", labelRu: "Узбекистан (Ташкент)", labelEn: "Uzbekistan (Tashkent)" },
+  rossiya: { query: "Moscow, Russia", lat: 55.7558, lon: 37.6173, labelUz: "Rossiya (Moskva)", labelRu: "Россия (Москва)", labelEn: "Russia (Moscow)" },
+  rasiya: { query: "Moscow, Russia", lat: 55.7558, lon: 37.6173, labelUz: "Rossiya (Moskva)", labelRu: "Россия (Москва)", labelEn: "Russia (Moscow)" },
+  russia: { query: "Moscow, Russia", lat: 55.7558, lon: 37.6173, labelUz: "Rossiya (Moskva)", labelRu: "Россия (Москва)", labelEn: "Russia (Moscow)" },
+  россия: { query: "Moscow, Russia", lat: 55.7558, lon: 37.6173, labelUz: "Rossiya (Moskva)", labelRu: "Россия (Москва)", labelEn: "Russia (Moscow)" },
+  moskva: { query: "Moscow, Russia", lat: 55.7558, lon: 37.6173, labelUz: "Moskva", labelRu: "Москва", labelEn: "Moscow" },
+  москва: { query: "Moscow, Russia", lat: 55.7558, lon: 37.6173, labelUz: "Moskva", labelRu: "Москва", labelEn: "Moscow" },
+  toshkent: { query: "Tashkent, Uzbekistan", lat: 41.2995, lon: 69.2401, labelUz: "Toshkent", labelRu: "Ташкент", labelEn: "Tashkent" },
+  samarqand: { query: "Samarkand, Uzbekistan", lat: 39.6542, lon: 66.9597, labelUz: "Samarqand", labelRu: "Самарканд", labelEn: "Samarkand" },
+  buxoro: { query: "Bukhara, Uzbekistan", lat: 39.7747, lon: 64.4286, labelUz: "Buxoro", labelRu: "Бухара", labelEn: "Bukhara" },
+  andijon: { query: "Andijan, Uzbekistan", lat: 40.7821, lon: 72.3442, labelUz: "Andijon", labelRu: "Андижан", labelEn: "Andijan" },
+  "farg'ona": { query: "Fergana, Uzbekistan", lat: 40.3864, lon: 71.7864, labelUz: "Farg'ona", labelRu: "Фергана", labelEn: "Fergana" },
+  fargona: { query: "Fergana, Uzbekistan", lat: 40.3864, lon: 71.7864, labelUz: "Farg'ona", labelRu: "Фергана", labelEn: "Fergana" },
+  namangan: { query: "Namangan, Uzbekistan", lat: 40.9983, lon: 71.6726, labelUz: "Namangan", labelRu: "Наманган", labelEn: "Namangan" },
+  xiva: { query: "Khiva, Uzbekistan", lat: 41.3775, lon: 60.3619, labelUz: "Xiva", labelRu: "Хива", labelEn: "Khiva" },
+  nukus: { query: "Nukus, Uzbekistan", lat: 42.4531, lon: 59.6103, labelUz: "Nukus", labelRu: "Нукус", labelEn: "Nukus" },
+  qarshi: { query: "Qarshi, Uzbekistan", lat: 38.8606, lon: 65.7891, labelUz: "Qarshi", labelRu: "Карши", labelEn: "Qarshi" },
+  termiz: { query: "Termez, Uzbekistan", lat: 37.2242, lon: 67.2783, labelUz: "Termiz", labelRu: "Термез", labelEn: "Termez" },
+  jizzax: { query: "Jizzakh, Uzbekistan", lat: 40.1158, lon: 67.8422, labelUz: "Jizzax", labelRu: "Джизак", labelEn: "Jizzakh" },
+  navoiy: { query: "Navoiy, Uzbekistan", lat: 40.1039, lon: 65.3688, labelUz: "Navoiy", labelRu: "Навои", labelEn: "Navoiy" },
+  qozogiston: { query: "Astana, Kazakhstan", lat: 51.1694, lon: 71.4491, labelUz: "Qozog'iston (Ostona)", labelRu: "Казахстан (Астана)", labelEn: "Kazakhstan (Astana)" },
+  "qozog'iston": { query: "Astana, Kazakhstan", lat: 51.1694, lon: 71.4491, labelUz: "Qozog'iston (Ostona)", labelRu: "Казахстан (Астана)", labelEn: "Kazakhstan (Astana)" },
+  turkiya: { query: "Istanbul, Turkey", lat: 41.0082, lon: 28.9784, labelUz: "Turkiya (Istanbul)", labelRu: "Турция (Стамбул)", labelEn: "Turkey (Istanbul)" },
+  dubay: { query: "Dubai, UAE", lat: 25.2048, lon: 55.2708, labelUz: "Dubay", labelRu: "Дубай", labelEn: "Dubai" },
+  aqsh: { query: "New York, USA", lat: 40.7128, lon: -74.006, labelUz: "AQSh (Nyu-York)", labelRu: "США (Нью-Йорк)", labelEn: "USA (New York)" },
+  amerika: { query: "New York, USA", lat: 40.7128, lon: -74.006, labelUz: "AQSh (Nyu-York)", labelRu: "США (Нью-Йорк)", labelEn: "USA (New York)" },
+  xitoy: { query: "Beijing, China", lat: 39.9042, lon: 116.4074, labelUz: "Xitoy (Pekin)", labelRu: "Китай (Пекин)", labelEn: "China (Beijing)" },
+  koreya: { query: "Seoul, South Korea", lat: 37.5665, lon: 126.978, labelUz: "Janubiy Koreya (Seul)", labelRu: "Южная Корея (Сеул)", labelEn: "South Korea (Seoul)" },
+  yaponiya: { query: "Tokyo, Japan", lat: 35.6762, lon: 139.6503, labelUz: "Yaponiya (Tokio)", labelRu: "Япония (Токио)", labelEn: "Japan (Tokyo)" },
+  germaniya: { query: "Berlin, Germany", lat: 52.52, lon: 13.405, labelUz: "Germaniya (Berlin)", labelRu: "Германия (Берлин)", labelEn: "Germany (Berlin)" },
+  fransiya: { query: "Paris, France", lat: 48.8566, lon: 2.3522, labelUz: "Fransiya (Parij)", labelRu: "Франция (Париж)", labelEn: "France (Paris)" },
+  london: { query: "London, UK", lat: 51.5074, lon: -0.1278, labelUz: "London", labelRu: "Лондон", labelEn: "London" },
+};
+
+function resolvePlace(raw) {
+  let clean = (raw || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[?!.,]/g, "")
+    .replace(/(gacha|ga\s*cha|kacha|qacha|dan|tan|ga|ka|qa)$/i, "")
+    .trim();
+  if (PLACE_ALIASES[clean]) return PLACE_ALIASES[clean];
+  // Check prefix match for typos like "rossiyada" -> "rossiya"
+  for (const key of Object.keys(PLACE_ALIASES)) {
+    if (clean === key || (clean.length >= 3 && key.startsWith(clean)) || (key.length >= 4 && clean.startsWith(key))) {
+      return PLACE_ALIASES[key];
+    }
+  }
+  const title = clean.charAt(0).toUpperCase() + clean.slice(1);
+  return { query: title, labelUz: title, labelRu: title, labelEn: title };
+}
+
+function haversineKm(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+async function fetchDistanceAnswer(prompt, lang = "uz") {
+  const lower = (prompt || "").toLowerCase();
+  if (!/(necha\s*km|qancha\s*km|masofa|kilometr|сколько\s*км|расстояние|how\s*far|distance)/i.test(lower)) {
+    return null;
+  }
+
+  let fromRaw = null;
+  let toRaw = null;
+
+  // Uzbek pattern: "rossiyadan uzzbga cha necha km", "toshkentdan samarqandgacha necha km"
+  const uzMatch = lower.match(/([a-zʻ‘'’\-]+?)(?:dan|tan)\s+([a-zʻ‘'’\-]+?)(?:\s*ga\s*cha|gacha|kacha|qacha|ga|ka|qa)\b/i);
+  if (uzMatch) {
+    fromRaw = uzMatch[1];
+    toRaw = uzMatch[2];
+  }
+
+  // Russian pattern: "от Москвы до Ташкента"
+  if (!fromRaw) {
+    const ruMatch = lower.match(/от\s+([а-яё\-]+)\s+до\s+([а-яё\-]+)/i);
+    if (ruMatch) {
+      fromRaw = ruMatch[1];
+      toRaw = ruMatch[2];
+    }
+  }
+
+  // English pattern: "from Moscow to Tashkent" or "between Moscow and Tashkent"
+  if (!fromRaw) {
+    const enMatch = lower.match(/(?:from|between)\s+([a-z\s\-]+?)\s+(?:to|and)\s+([a-z\s\-]+?)(?:\?|$)/i);
+    if (enMatch) {
+      fromRaw = enMatch[1].trim();
+      toRaw = enMatch[2].trim();
+    }
+  }
+
+  if (!fromRaw || !toRaw) return null;
+
+  const p1 = resolvePlace(fromRaw);
+  const p2 = resolvePlace(toRaw);
+
+  try {
+    let lat1 = p1.lat;
+    let lon1 = p1.lon;
+    let lat2 = p2.lat;
+    let lon2 = p2.lon;
+
+    if (lat1 == null || lon1 == null) {
+      const r1 = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(p1.query)}`
+      );
+      if (r1.ok) {
+        const d1 = await r1.json();
+        if (d1?.[0]) {
+          lat1 = parseFloat(d1[0].lat);
+          lon1 = parseFloat(d1[0].lon);
+        }
+      }
+    }
+
+    if (lat2 == null || lon2 == null) {
+      const r2 = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(p2.query)}`
+      );
+      if (r2.ok) {
+        const d2 = await r2.json();
+        if (d2?.[0]) {
+          lat2 = parseFloat(d2[0].lat);
+          lon2 = parseFloat(d2[0].lon);
+        }
+      }
+    }
+
+    if (lat1 == null || lon1 == null || lat2 == null || lon2 == null) return null;
+
+    const airKm = Math.round(haversineKm(lat1, lon1, lat2, lon2));
+    const roadKm = Math.round(airKm * 1.22);
+    const flightHrs = (airKm / 820).toFixed(1);
+
+    if (lang === "uz") {
+      return `**${p1.labelUz}** dan **${p2.labelUz}** gacha bo'lgan masofa:\n\n• **To'g'ri chiziq (havo yo'li):** taxminan **${airKm.toLocaleString("en-US")} km** (samolyotda ~${flightHrs} soat)\n• **Avtomobil yo'li bilan:** taxminan **${roadKm.toLocaleString("en-US")} km**\n\n*(Aniq kilometr qaysi shaharlar o'rtasida hisoblanishiga qarab biroz farq qilishi mumkin. Agar aniq ikki shaharni aytsangiz, yanada aniq hisoblab beraman!)*`;
+    }
+    if (lang === "ru") {
+      return `Расстояние от **${p1.labelRu}** до **${p2.labelRu}**:\n\n• **По прямой (на самолёте):** примерно **${airKm.toLocaleString("en-US")} км** (~${flightHrs} ч полёта)\n• **По автодороге:** примерно **${roadKm.toLocaleString("en-US")} км**`;
+    }
+    return `Distance from **${p1.labelEn}** to **${p2.labelEn}**:\n\n• **Straight-line (flight):** approx. **${airKm.toLocaleString("en-US")} km** (~${flightHrs} hrs flight)\n• **Estimated road distance:** approx. **${roadKm.toLocaleString("en-US")} km**`;
+  } catch {
+    return null;
+  }
+}
+
 export async function generateChatReplyAsync({
   prompt,
   image = null,
@@ -278,13 +496,21 @@ export async function generateChatReplyAsync({
       ? "Пользователь написал на русском языке — отвечай точно, вежливо и подробно на русском языке."
       : "Reply clearly, accurately, and concisely in the exact language of the user's message.");
 
-  const formattedHistory = (Array.isArray(history) ? history : [])
+  const rawHistory = (Array.isArray(history) ? history : [])
     .filter((m) => m && m.text)
-    .slice(-8)
+    .slice(-9)
     .map((m) => ({
       role: m.role === "assistant" ? "assistant" : "user",
       content: m.text,
     }));
+
+  // Avoid duplicating the current prompt if AppDataContext already appended it to history
+  const formattedHistory =
+    rawHistory.length > 0 &&
+    rawHistory[rawHistory.length - 1].role === "user" &&
+    rawHistory[rawHistory.length - 1].content.trim() === effectivePrompt.trim()
+      ? rawHistory.slice(0, -1)
+      : rawHistory;
 
   // 1. Custom OpenAI Key (GPT-4o / GPT-4o-mini with Vision capability)
   if (provider === "openai" && apiKey) {
@@ -411,26 +637,23 @@ export async function generateChatReplyAsync({
     } catch {}
   }
 
-  // 5. Puter.js Browser-Native Free GPT-4o / Gemini Cloud (when user is connected via Puter)
+  // 5. Puter.js Browser-Native Free GPT-4o / Gemini Cloud
+  let puterFailureReason = null;
   if (typeof window !== "undefined" && window.puter?.ai?.chat) {
-    try {
-      const isSignedIn = window.puter?.auth?.isSignedIn ? window.puter.auth.isSignedIn() : false;
-      if (provider === "puter" || isSignedIn) {
-        const puterMessages = [
-          { role: "system", content: shortSystem },
-          ...formattedHistory,
-          { role: "user", content: effectivePrompt },
-        ];
-        const puterRes = await window.puter.ai.chat(puterMessages, { model: "gpt-4o-mini" });
-        const puterText =
-          typeof puterRes === "string"
-            ? puterRes
-            : puterRes?.message?.content || puterRes?.text || "";
-        if (puterText && puterText.trim().length > 0) {
-          return puterText.trim();
-        }
+    const isSignedIn = window.puter?.auth?.isSignedIn ? window.puter.auth.isSignedIn() : false;
+    if (provider === "puter" || isSignedIn) {
+      const { text: puterText, error: puterErr } = await callPuterAi({
+        systemPrompt: shortSystem,
+        history: formattedHistory,
+        prompt: effectivePrompt,
+      });
+      if (puterText) {
+        return puterText;
       }
-    } catch {}
+      puterFailureReason = puterErr;
+    }
+  } else if (provider === "puter") {
+    puterFailureReason = "Puter SDK brauzerda yuklanmadi";
   }
 
   // 6. Instant Math Calculation
@@ -451,7 +674,15 @@ export async function generateChatReplyAsync({
     return directMatch;
   }
 
-  // 8. Live Multilingual Wikipedia Knowledge Lookup (100% Free, Browser CORS-Safe!)
+  // 8. Live Distance & Geography Calculator (OpenStreetMap Nominatim CORS API)
+  if (!image) {
+    const distanceReply = await fetchDistanceAnswer(effectivePrompt, detectedLang);
+    if (distanceReply) {
+      return distanceReply;
+    }
+  }
+
+  // 9. Live Multilingual Wikipedia Knowledge Lookup (100% Free, Browser CORS-Safe!)
   if (!image) {
     const wiki = await fetchWikipediaSummary(effectivePrompt, detectedLang);
     if (wiki) {
@@ -459,7 +690,7 @@ export async function generateChatReplyAsync({
         if (wiki.sourceLang === "uz") {
           return `**${wiki.title}**\n\n${wiki.extract}\n\nUshbu mavzu bo'yicha yana qanday qo'shimcha savolingiz bor?`;
         }
-        return `**${wiki.title}** haqida ma'lumot (Xalqaro bilimlar bazasidan):\n\n${wiki.extract}\n\nAgar batafsil o'zbekcha tahlil kerak bo'lsa, **AI Sozlamalari** bo'limidan bepul Gemini yoki Puter AI ni ulashingiz mumkin.`;
+        return `**${wiki.title}** haqida ma'lumot (Xalqaro bilimlar bazasidan):\n\n${wiki.extract}\n\nAgar batafsil o'zbekcha tahlil kerak bo'lsa, **AI Sozlamalari** bo'limidan bepul Gemini yoki Groq API kalitini ulashingiz mumkin.`;
       }
       if (detectedLang === "ru") {
         return `**${wiki.title}**\n\n${wiki.extract}\n\nХотите узнать больше подробностей по этой теме?`;
@@ -468,7 +699,14 @@ export async function generateChatReplyAsync({
     }
   }
 
-  // 9. Helpful Natural Conversational Fallback (No Robotic Filler)
+  // If user explicitly picked Puter AI and it failed, explain clearly why (e.g., popup blocked / not signed in)
+  if (provider === "puter" && puterFailureReason) {
+    if (detectedLang === "uz") {
+      return `**Puter Free AI** ulanishida muammo yuz berdi (${puterFailureReason}).\n\nSababi odatda brauzer **pop-up oynani bloklagani** yoki Puter hisobiga to'liq kirilmaganida bo'ladi:\n1. **AI Sozlamalari** da «Puter Free AI ni 1 tugma bilan ulash» tugmasini bosib, ochilgan Puter oynasida tizimga kiring (agar brauzer pop-up'ni bloklasa, manzil satridan ruxsat bering).\n2. Yoki eng tezkor va barqaror yo'l: **Google Gemini 2.5** (bepul kalit: \`aistudio.google.com/apikey\`) yoki **Groq Llama 3.3** (bepul kalit: \`console.groq.com\`) ni tanlang — ular hech qanday pop-up'siz 1 soniyada ishlaydi!`;
+    }
+  }
+
+  // 10. Helpful Natural Conversational Fallback
   return generateChatReply(effectivePrompt, currentLanguage, detectedLang, image);
 }
 

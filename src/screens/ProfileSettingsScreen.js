@@ -61,6 +61,11 @@ export default function ProfileSettingsScreen({ onOpenAuth }) {
   const [apiKey, setApiKey] = useState(aiSettings.apiKey || "");
   const [showApiKey, setShowApiKey] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
+  const [puterSignedIn, setPuterSignedIn] = useState(() =>
+    typeof window !== "undefined" && window.puter?.auth?.isSignedIn
+      ? !!window.puter.auth.isSignedIn()
+      : false
+  );
 
   const handleTestAi = async () => {
     setIsTesting(true);
@@ -348,27 +353,50 @@ export default function ProfileSettingsScreen({ onOpenAuth }) {
             {/* Puter 1-click Free AI Connect */}
             {aiSettings.provider === "puter" && (
               <View style={{ marginTop: 12 }}>
+                <Text
+                  style={{
+                    color: puterSignedIn ? "#34D399" : "#FBBF24",
+                    fontSize: 12,
+                    fontWeight: "700",
+                    marginBottom: 6,
+                  }}
+                >
+                  {puterSignedIn
+                    ? "● Puter Free AI ulangan va tayyor!"
+                    : "○ Puter hisobiga hali kirilmagan — ulash uchun tugmani bosing"}
+                </Text>
                 <Text style={{ color: theme.textMuted, fontSize: 12, marginBottom: 8 }}>
                   {currentLang === "uz"
-                    ? "API kalitsiz bepul GPT-4o / Gemini ishlatish uchun quyidagi tugmani bir marta bosing:"
-                    : "Click once to connect free browser-native GPT-4o / Gemini via Puter (no API key needed):"}
+                    ? "API kalitsiz bepul GPT-4o / Gemini ishlatish uchun quyidagi tugmani bosing va ochilgan oynada kiring:"
+                    : "Click below and sign in on the popup to enable free browser-native GPT-4o / Gemini:"}
                 </Text>
                 <Pressable
                   onPress={async () => {
                     if (typeof window !== "undefined" && window.puter?.auth?.signIn) {
                       try {
                         await window.puter.auth.signIn();
+                        const ok = window.puter?.auth?.isSignedIn
+                          ? !!window.puter.auth.isSignedIn()
+                          : true;
+                        setPuterSignedIn(ok);
+                        if (ok) {
+                          showToast(
+                            currentLang === "uz"
+                              ? "Puter Free AI (GPT-4o) muvaffaqiyatli ulandi!"
+                              : "Puter Free AI connected!",
+                            "success"
+                          );
+                        } else {
+                          showToast("Puter hisobiga kirish yakunlanmadi", "error");
+                        }
+                      } catch (err) {
                         showToast(
-                          currentLang === "uz"
-                            ? "Puter Free AI (GPT-4o) muvaffaqiyatli ulandi!"
-                            : "Puter Free AI connected!",
-                          "success"
+                          "Puter oynasi ochilmadi (brauzer pop-up bloklagan bo'lishi mumkin)",
+                          "error"
                         );
-                      } catch {
-                        showToast("Puter ulanishi bekor qilindi");
                       }
                     } else {
-                      showToast("Puter SDK yuklanmoqda, biroz kuting...");
+                      showToast("Puter SDK yuklanmoqda, sahifani yangilab qayta urining...");
                     }
                   }}
                   style={{
@@ -376,16 +404,20 @@ export default function ProfileSettingsScreen({ onOpenAuth }) {
                     alignItems: "center",
                     justifyContent: "center",
                     gap: 7,
-                    backgroundColor: "rgba(99, 102, 241, 0.28)",
-                    borderColor: "#818CF8",
+                    backgroundColor: puterSignedIn
+                      ? "rgba(16, 185, 129, 0.22)"
+                      : "rgba(99, 102, 241, 0.28)",
+                    borderColor: puterSignedIn ? "#34D399" : "#818CF8",
                     borderWidth: 1,
                     borderRadius: 14,
                     paddingVertical: 10,
                   }}
                 >
-                  <Sparkles size={15} color="#E0E7FF" />
+                  <Sparkles size={15} color={puterSignedIn ? "#34D399" : "#E0E7FF"} />
                   <Text style={{ color: "#FFFFFF", fontSize: 12.5, fontWeight: "700" }}>
-                    {currentLang === "uz"
+                    {puterSignedIn
+                      ? "Puter Free AI ulangan ✓ (Qayta ulash)"
+                      : currentLang === "uz"
                       ? "Puter Free AI (GPT-4o) ni 1 tugma bilan ulash"
                       : "Connect Puter Free AI (1-Click)"}
                   </Text>
