@@ -12,8 +12,9 @@ import { useAuth } from "./AuthContext";
 const getUserStorageKey = (userId) => `@orbyte_ai_workspace_${userId || "guest"}_v2`;
 
 const DEFAULT_AI_SETTINGS = {
-  model: "Orbyte Nova 4.0",
-  provider: "orbyte-cloud",
+  model: "ChatGPT + Gemini + Claude + Grok",
+  brain: "auto",
+  provider: "orbyte-multi",
   apiKey: "",
   modelName: "gpt-4o-mini",
   voiceAssistant: true,

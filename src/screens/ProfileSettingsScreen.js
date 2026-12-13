@@ -34,15 +34,21 @@ import { useAuth } from "../context/AuthContext";
 import { useAppData } from "../context/AppDataContext";
 import { useLanguage } from "../context/LanguageContext";
 
-const MODELS = ["Orbyte Nova 4.0", "Orbyte Ultra Reasoner", "Orbyte Turbo Mini"];
+const MODELS = [
+  "ChatGPT + Gemini + Claude + Grok",
+  "ChatGPT (GPT-4o)",
+  "Google Gemini 2.5",
+  "Anthropic Claude Sonnet",
+  "xAI Grok",
+];
 const CREATIVITY_LEVELS = ["Precise", "Balanced", "Creative"];
 const PROVIDERS = [
-  { id: "orbyte-cloud", label: "Orbyte Smart (Bepul + Wiki)", icon: "⚡", badge: "Avto / Bepul" },
-  { id: "puter", label: "Puter Free AI (GPT-4o / Gemini)", icon: "✨", badge: "API kalitsiz" },
+  { id: "orbyte-multi", label: "4x AI (ChatGPT + Gemini + Claude + Grok)", icon: "⚡", badge: "Avto / Bepul" },
+  { id: "puter", label: "Puter Free AI (GPT-4o / Gemini / Claude / Grok)", icon: "✨", badge: "API kalitsiz" },
+  { id: "openai", label: "ChatGPT (OpenAI)", icon: "🟢", badge: "API Key" },
   { id: "gemini", label: "Google Gemini 2.5", icon: "🔵", badge: "Bepul API Key" },
-  { id: "openai", label: "OpenAI GPT-4o", icon: "🟢", badge: "API Key" },
+  { id: "claude", label: "Anthropic Claude", icon: "🟣", badge: "API Key" },
   { id: "grok", label: "xAI Grok", icon: "⚫", badge: "API Key" },
-  { id: "groq", label: "Groq Llama 3.3", icon: "🟠", badge: "Bepul API Key" },
 ];
 
 export default function ProfileSettingsScreen({ onOpenAuth }) {
@@ -315,7 +321,7 @@ export default function ProfileSettingsScreen({ onOpenAuth }) {
                   {currentLang === "uz" ? "Neyron AI Dvigateli" : "Нейросетевой AI Движок"}
                 </Text>
                 <Text style={{ color: "#34D399", fontSize: 11.5, fontWeight: "700", marginTop: 2 }}>
-                  ● ChatGPT & Gemini & Groq Live Online
+                  ● ChatGPT · Gemini · Claude · Grok Online
                 </Text>
               </View>
             </View>
@@ -325,7 +331,7 @@ export default function ProfileSettingsScreen({ onOpenAuth }) {
             </Text>
             <View style={styles.pillsWrap}>
               {PROVIDERS.map((p) => {
-                const active = (aiSettings.provider || "orbyte-cloud") === p.id;
+                const active = (aiSettings.provider || "orbyte-multi") === p.id;
                 return (
                   <Pressable
                     key={p.id}
@@ -351,7 +357,7 @@ export default function ProfileSettingsScreen({ onOpenAuth }) {
             </View>
 
             {/* Puter 1-click Free AI Connect */}
-            {aiSettings.provider === "puter" && (
+            {(aiSettings.provider === "puter" || aiSettings.provider === "orbyte-multi") && (
               <View style={{ marginTop: 12 }}>
                 <Text
                   style={{
@@ -362,13 +368,13 @@ export default function ProfileSettingsScreen({ onOpenAuth }) {
                   }}
                 >
                   {puterSignedIn
-                    ? "● Puter Free AI ulangan va tayyor!"
-                    : "○ Puter hisobiga hali kirilmagan — ulash uchun tugmani bosing"}
+                    ? "● ChatGPT + Gemini + Claude + Grok ulangan va tayyor!"
+                    : "○ 4 ta AI miyani (ChatGPT, Gemini, Claude, Grok) bepul yoqish uchun bosing"}
                 </Text>
                 <Text style={{ color: theme.textMuted, fontSize: 12, marginBottom: 8 }}>
                   {currentLang === "uz"
-                    ? "API kalitsiz bepul GPT-4o / Gemini ishlatish uchun quyidagi tugmani bosing va ochilgan oynada kiring:"
-                    : "Click below and sign in on the popup to enable free browser-native GPT-4o / Gemini:"}
+                    ? "API kalitsiz bepul ChatGPT, Gemini, Claude va Grok ishlatish uchun quyidagi tugmani bosing va ochilgan oynada kiring:"
+                    : "Click below and sign in on the popup to enable free browser-native ChatGPT, Gemini, Claude & Grok:"}
                 </Text>
                 <Pressable
                   onPress={async () => {
@@ -380,23 +386,24 @@ export default function ProfileSettingsScreen({ onOpenAuth }) {
                           : true;
                         setPuterSignedIn(ok);
                         if (ok) {
+                          updateAiSettings({ provider: "puter" });
                           showToast(
                             currentLang === "uz"
-                              ? "Puter Free AI (GPT-4o) muvaffaqiyatli ulandi!"
-                              : "Puter Free AI connected!",
+                              ? "ChatGPT, Gemini, Claude va Grok muvaffaqiyatli ulandi!"
+                              : "ChatGPT, Gemini, Claude & Grok connected!",
                             "success"
                           );
                         } else {
-                          showToast("Puter hisobiga kirish yakunlanmadi", "error");
+                          showToast("Kirish yakunlanmadi", "error");
                         }
                       } catch (err) {
                         showToast(
-                          "Puter oynasi ochilmadi (brauzer pop-up bloklagan bo'lishi mumkin)",
+                          "Kirish oynasi ochilmadi (brauzer pop-up bloklagan bo'lishi mumkin)",
                           "error"
                         );
                       }
                     } else {
-                      showToast("Puter SDK yuklanmoqda, sahifani yangilab qayta urining...");
+                      showToast("AI bulut moduli yuklanmoqda, sahifani yangilab qayta urining...");
                     }
                   }}
                   style={{
@@ -416,10 +423,10 @@ export default function ProfileSettingsScreen({ onOpenAuth }) {
                   <Sparkles size={15} color={puterSignedIn ? "#34D399" : "#E0E7FF"} />
                   <Text style={{ color: "#FFFFFF", fontSize: 12.5, fontWeight: "700" }}>
                     {puterSignedIn
-                      ? "Puter Free AI ulangan ✓ (Qayta ulash)"
+                      ? "ChatGPT + Gemini + Claude + Grok ulangan ✓"
                       : currentLang === "uz"
-                      ? "Puter Free AI (GPT-4o) ni 1 tugma bilan ulash"
-                      : "Connect Puter Free AI (1-Click)"}
+                      ? "4 ta AI miyani (ChatGPT, Gemini, Claude, Grok) yoqish"
+                      : "Activate ChatGPT, Gemini, Claude & Grok (Free)"}
                   </Text>
                 </Pressable>
               </View>
@@ -427,6 +434,7 @@ export default function ProfileSettingsScreen({ onOpenAuth }) {
 
             {/* Custom API Key input if chosen */}
             {aiSettings.provider &&
+              aiSettings.provider !== "orbyte-multi" &&
               aiSettings.provider !== "orbyte-cloud" &&
               aiSettings.provider !== "puter" && (
                 <View style={{ marginTop: 12 }}>
@@ -454,11 +462,11 @@ export default function ProfileSettingsScreen({ onOpenAuth }) {
                       placeholder={
                         aiSettings.provider === "gemini"
                           ? "AIza... (aistudio.google.com/apikey)"
-                          : aiSettings.provider === "groq"
-                          ? "gsk_... (console.groq.com)"
+                          : aiSettings.provider === "claude"
+                          ? "sk-ant-... (console.anthropic.com)"
                           : aiSettings.provider === "grok"
                           ? "xai-... (console.x.ai)"
-                          : "sk-..."
+                          : "sk-... (platform.openai.com)"
                       }
                       placeholderTextColor={theme.textMuted}
                       secureTextEntry={!showApiKey}

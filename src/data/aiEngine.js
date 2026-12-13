@@ -263,8 +263,62 @@ function extractPuterText(res) {
   return "";
 }
 
-// Call Puter.js v2 with resilient fallbacks across default & specific models
-async function callPuterAi({ systemPrompt, history, prompt }) {
+export const AI_BRAINS = [
+  { id: "auto", label: "Auto (4x AI)", short: "Auto", icon: "⚡", desc: "ChatGPT + Gemini + Claude + Grok" },
+  { id: "chatgpt", label: "ChatGPT", short: "ChatGPT", icon: "🟢", desc: "OpenAI GPT-4o / GPT-5" },
+  { id: "gemini", label: "Gemini", short: "Gemini", icon: "🔵", desc: "Google Gemini 2.5" },
+  { id: "claude", label: "Claude", short: "Claude", icon: "🟣", desc: "Anthropic Claude Sonnet" },
+  { id: "grok", label: "Grok", short: "Grok", icon: "⚫", desc: "xAI Grok" },
+];
+
+let cachedPuterModels = null;
+
+async function resolvePuterModelForBrain(brain = "auto") {
+  if (typeof window === "undefined" || !window.puter?.ai) return [];
+
+  if (!cachedPuterModels && typeof window.puter.ai.listModels === "function") {
+    try {
+      const list = await window.puter.ai.listModels();
+      cachedPuterModels = (Array.isArray(list) ? list : [])
+        .map((item) => (typeof item === "string" ? item : item?.id || item?.name || ""))
+        .filter(Boolean);
+    } catch {
+      cachedPuterModels = [];
+    }
+  }
+
+  const all = cachedPuterModels || [];
+  const pickFirst = (patterns) => {
+    for (const pat of patterns) {
+      const found = all.find((id) => pat.test(id.toLowerCase()));
+      if (found) return found;
+    }
+    return null;
+  };
+
+  const gptModel =
+    pickFirst([/^gpt-4o-mini$/, /^gpt-4o$/, /^openai\/gpt-4o/, /^gpt-5.*nano/, /^gpt-5.*mini/, /gpt-4o/, /gpt-5/]) ||
+    "gpt-4o-mini";
+  const geminiModel =
+    pickFirst([/gemini-2\.5-flash/, /gemini-2\.0-flash/, /gemini.*flash/, /gemini/]) ||
+    "google/gemini-2.0-flash";
+  const claudeModel =
+    pickFirst([/claude-sonnet-4/, /claude-3-7-sonnet/, /claude-3-5-sonnet/, /claude.*sonnet/, /claude.*haiku/, /claude/]) ||
+    "claude-sonnet-4";
+  const grokModel =
+    pickFirst([/grok-3-mini/, /grok-3/, /grok-2/, /grok/]) ||
+    "x-ai/grok-3-mini";
+
+  if (brain === "chatgpt") return [gptModel, null, geminiModel, claudeModel, grokModel];
+  if (brain === "gemini") return [geminiModel, null, gptModel, claudeModel, grokModel];
+  if (brain === "claude") return [claudeModel, null, gptModel, geminiModel, grokModel];
+  if (brain === "grok") return [grokModel, null, gptModel, geminiModel, claudeModel];
+  // Auto: try default fastest Puter model + all 4 brains in priority order
+  return [null, gptModel, geminiModel, claudeModel, grokModel];
+}
+
+// Call Puter.js v2 across ChatGPT, Gemini, Claude, and Grok with automatic failover
+async function callPuterAi({ brain = "auto", systemPrompt, history, prompt }) {
   if (typeof window === "undefined" || !window.puter?.ai?.chat) {
     return { text: null, error: "Puter SDK not loaded" };
   }
@@ -274,14 +328,23 @@ async function callPuterAi({ systemPrompt, history, prompt }) {
     ...history,
     { role: "user", content: prompt },
   ];
-  const singlePrompt = `${systemPrompt}\n\nFoydalanuvchi savoli: ${prompt}`;
+  const singlePrompt = `${systemPrompt}\n\nUser: ${prompt}`;
 
-  const attempts = [
-    () => window.puter.ai.chat(messages),
-    () => window.puter.ai.chat(messages, { model: "gpt-4o-mini" }),
-    () => window.puter.ai.chat(messages, { model: "gemini-2.0-flash" }),
-    () => window.puter.ai.chat(singlePrompt),
-  ];
+  const modelOrder = await resolvePuterModelForBrain(brain);
+  const seen = new Set();
+  const attempts = [];
+
+  for (const m of modelOrder) {
+    const key = m || "__default__";
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (m === null) {
+      attempts.push(() => window.puter.ai.chat(messages));
+    } else {
+      attempts.push(() => window.puter.ai.chat(messages, { model: m }));
+    }
+  }
+  attempts.push(() => window.puter.ai.chat(singlePrompt));
 
   let lastErr = null;
   for (const run of attempts) {
@@ -581,7 +644,33 @@ export async function generateChatReplyAsync({
     }
   }
 
-  // 3. Custom xAI Grok Key (Grok 2 / Grok 3 Mini)
+  // 3. Custom Anthropic Claude Key (Claude Sonnet / Haiku)
+  if (provider === "claude" && apiKey) {
+    try {
+      const res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": apiKey,
+          "anthropic-version": "2023-06-01",
+          "anthropic-dangerous-direct-browser-access": "true",
+        },
+        body: JSON.stringify({
+          model: aiSettings.modelName || "claude-3-5-haiku-latest",
+          max_tokens: 1024,
+          system: shortSystem,
+          messages: [...formattedHistory, { role: "user", content: effectivePrompt }],
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const text = data.content?.[0]?.text;
+        if (text && text.trim().length > 0) return text.trim();
+      }
+    } catch {}
+  }
+
+  // 4. Custom xAI Grok Key (Grok 2 / Grok 3 Mini)
   if (provider === "grok" && apiKey) {
     try {
       const messages = [
@@ -609,7 +698,7 @@ export async function generateChatReplyAsync({
     } catch {}
   }
 
-  // 4. Custom Groq Key (Llama 3.3 70B Versatile — ultra-fast)
+  // 5. Custom Groq Key (Llama 3.3 70B Versatile — ultra-fast)
   if (provider === "groq" && apiKey) {
     try {
       const messages = [
@@ -637,12 +726,41 @@ export async function generateChatReplyAsync({
     } catch {}
   }
 
-  // 5. Puter.js Browser-Native Free GPT-4o / Gemini Cloud
+  const activeBrain = aiSettings.brain || "auto";
+
+  // 6. Vercel Backend Multi-Brain Cloud (/api/chat — ChatGPT / Gemini / Claude / Grok server keys)
+  if (typeof window !== "undefined" && window.location?.protocol?.startsWith("http")) {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 8000);
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          brain: activeBrain,
+          systemPrompt: shortSystem,
+          history: formattedHistory,
+          prompt: effectivePrompt,
+          image,
+        }),
+      });
+      clearTimeout(timeoutId);
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.ok && data?.reply) return data.reply;
+      }
+    } catch {}
+  }
+
+  // 7. Puter.js Browser-Native Multi-Brain Cloud (ChatGPT + Gemini + Claude + Grok — Free, Zero API Key)
   let puterFailureReason = null;
   if (typeof window !== "undefined" && window.puter?.ai?.chat) {
     const isSignedIn = window.puter?.auth?.isSignedIn ? window.puter.auth.isSignedIn() : false;
-    if (provider === "puter" || isSignedIn) {
+    const wantsPuter = provider === "puter" || provider === "orbyte-multi" || isSignedIn;
+    if (wantsPuter && (isSignedIn || provider === "puter")) {
       const { text: puterText, error: puterErr } = await callPuterAi({
+        brain: activeBrain,
         systemPrompt: shortSystem,
         history: formattedHistory,
         prompt: effectivePrompt,

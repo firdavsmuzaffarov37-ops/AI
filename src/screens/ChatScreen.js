@@ -24,6 +24,7 @@ import {
 import MessageBubble from "../components/MessageBubble";
 import TypingIndicator from "../components/TypingIndicator";
 import PromptBar from "../components/PromptBar";
+import { AI_BRAINS } from "../data/aiEngine";
 import { useTheme } from "../context/ThemeContext";
 import { useAppData } from "../context/AppDataContext";
 import { useLanguage } from "../context/LanguageContext";
@@ -65,11 +66,39 @@ export default function ChatScreen({ navigation }) {
     isTyping,
     addNote,
     aiSettings,
+    updateAiSettings,
+    showToast,
   } = useAppData();
 
   const [input, setInput] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [puterActive, setPuterActive] = useState(() =>
+    typeof window !== "undefined" && window.puter?.auth?.isSignedIn
+      ? !!window.puter.auth.isSignedIn()
+      : false
+  );
   const scrollRef = useRef(null);
+
+  const activeBrain = aiSettings?.brain || "auto";
+  const activeBrainObj = AI_BRAINS.find((b) => b.id === activeBrain) || AI_BRAINS[0];
+
+  const handleActivateMultiBrain = async () => {
+    if (typeof window !== "undefined" && window.puter?.auth?.signIn) {
+      try {
+        await window.puter.auth.signIn();
+        const ok = window.puter?.auth?.isSignedIn ? !!window.puter.auth.isSignedIn() : true;
+        setPuterActive(ok);
+        if (ok) {
+          updateAiSettings({ provider: "puter" });
+          showToast("ChatGPT, Gemini, Claude va Grok faollashtirildi!", "success");
+        }
+      } catch {
+        showToast("Brauzer pop-up oynasiga ruxsat bering yoki AI Sozlamalaridan API kalit kiriting", "error");
+      }
+    } else {
+      showToast("AI bulut moduli yuklanmoqda, biroz kuting...");
+    }
+  };
 
   const followUps = FOLLOW_UPS_BY_LANG[language] || FOLLOW_UPS_BY_LANG.uz;
 
@@ -236,24 +265,87 @@ export default function ChatScreen({ navigation }) {
                 </Text>
                 <View style={styles.modelRow}>
                   <Sparkles size={11} color="#A78BFA" />
-                  <Text style={[styles.modelText, { color: theme.textMuted }]}>
-                    {(aiSettings && aiSettings.model) || "Orbyte Nova 4.0"} · Encrypted Session
+                  <Text style={[styles.modelText, { color: theme.textMuted }]} numberOfLines={1}>
+                    {activeBrainObj.icon} {activeBrainObj.label} · {activeBrainObj.desc}
                   </Text>
                 </View>
               </View>
             </View>
 
-            <Pressable onPress={() => createConversation(null, language)}>
-              <LinearGradient
-                colors={theme.primaryGradient}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.newBtn}
-              >
-                <Plus size={15} color="#FFFFFF" />
-                {!isMobile && <Text style={styles.newBtnText}>{t.newChat || "New Chat"}</Text>}
-              </LinearGradient>
-            </Pressable>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              {Platform.OS === "web" && !puterActive && !aiSettings?.apiKey && (
+                <Pressable
+                  onPress={handleActivateMultiBrain}
+                  style={{
+                    paddingHorizontal: 11,
+                    paddingVertical: 7,
+                    borderRadius: 12,
+                    backgroundColor: "rgba(99, 102, 241, 0.22)",
+                    borderWidth: 1,
+                    borderColor: "#818CF8",
+                  }}
+                >
+                  <Text style={{ color: "#E0E7FF", fontSize: 11.5, fontWeight: "700" }}>
+                    ⚡ 4x AI yoqish
+                  </Text>
+                </Pressable>
+              )}
+
+              <Pressable onPress={() => createConversation(null, language)}>
+                <LinearGradient
+                  colors={theme.primaryGradient}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.newBtn}
+                >
+                  <Plus size={15} color="#FFFFFF" />
+                  {!isMobile && <Text style={styles.newBtnText}>{t.newChat || "New Chat"}</Text>}
+                </LinearGradient>
+              </Pressable>
+            </View>
+          </View>
+
+          {/* 4-Brain Switcher Bar (Auto / ChatGPT / Gemini / Claude / Grok) */}
+          <View style={{ paddingHorizontal: isMobile ? 10 : 18, paddingTop: 8, paddingBottom: 4 }}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ flexDirection: "row", gap: 7, alignItems: "center" }}
+            >
+              {AI_BRAINS.map((b) => {
+                const selected = activeBrain === b.id;
+                return (
+                  <Pressable
+                    key={b.id}
+                    onPress={() => updateAiSettings({ brain: b.id, model: b.label })}
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 5,
+                      paddingHorizontal: 11,
+                      paddingVertical: 5,
+                      borderRadius: 999,
+                      borderWidth: 1,
+                      backgroundColor: selected
+                        ? "rgba(124, 58, 237, 0.34)"
+                        : theme.glass,
+                      borderColor: selected ? "#A78BFA" : theme.glassBorder,
+                    }}
+                  >
+                    <Text style={{ fontSize: 11 }}>{b.icon}</Text>
+                    <Text
+                      style={{
+                        fontSize: 11.5,
+                        fontWeight: "700",
+                        color: selected ? "#FFFFFF" : theme.textSecondary,
+                      }}
+                    >
+                      {b.short}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
           </View>
 
           {/* Messages List */}
