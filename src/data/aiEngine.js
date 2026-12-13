@@ -857,7 +857,7 @@ export async function generateChatReplyAsync({
   if (typeof window !== "undefined" && window.location?.protocol?.startsWith("http")) {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 8000);
+      const timeoutId = setTimeout(() => controller.abort(), 20000);
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

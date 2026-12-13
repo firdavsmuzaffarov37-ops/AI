@@ -1,34 +1,87 @@
-export default async function handler(req, res) {
+module.exports = async function handler(req, res) {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+
   if (req.method === "OPTIONS") {
-    res.setHeader("Access-Control-Allow-Origin", "*");
-    res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
     return res.status(200).end();
   }
 
-  if (req.method !== "POST") {
-    return res.status(405).json({ error: "Method not allowed" });
+  const openaiKey =
+    process.env.OPENAI_API_KEY ||
+    process.env.CHATGPT_API_KEY ||
+    process.env.EXPO_PUBLIC_OPENAI_API_KEY ||
+    "";
+  const geminiKey =
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
+    process.env.EXPO_PUBLIC_GEMINI_API_KEY ||
+    "";
+  const claudeKey =
+    process.env.ANTHROPIC_API_KEY ||
+    process.env.CLAUDE_API_KEY ||
+    process.env.EXPO_PUBLIC_ANTHROPIC_API_KEY ||
+    "";
+  const grokKey =
+    process.env.XAI_API_KEY ||
+    process.env.GROK_API_KEY ||
+    process.env.EXPO_PUBLIC_XAI_API_KEY ||
+    "";
+  const groqKey =
+    process.env.GROQ_API_KEY ||
+    process.env.EXPO_PUBLIC_GROQ_API_KEY ||
+    "";
+
+  // Health check endpoint (returns only true/false, never exposes keys)
+  if (req.method === "GET") {
+    return res.status(200).json({
+      ok: true,
+      configured: {
+        chatgpt: Boolean(openaiKey),
+        gemini: Boolean(geminiKey),
+        claude: Boolean(claudeKey),
+        grok: Boolean(grokKey),
+        groq: Boolean(groqKey),
+      },
+    });
   }
 
-  const { brain = "auto", systemPrompt = "", history = [], prompt = "", image = null } = req.body || {};
+  if (req.method !== "POST") {
+    return res.status(405).json({ ok: false, error: "Method not allowed" });
+  }
+
+  let body = req.body || {};
+  if (typeof body === "string") {
+    try {
+      body = JSON.parse(body);
+    } catch {
+      body = {};
+    }
+  }
+
+  const {
+    brain = "auto",
+    systemPrompt = "",
+    history = [],
+    prompt = "",
+    image = null,
+  } = body;
+
   const cleanPrompt = String(prompt || "").trim();
   if (!cleanPrompt && !image) {
-    return res.status(400).json({ error: "Empty prompt" });
+    return res.status(400).json({ ok: false, error: "Empty prompt" });
   }
 
   const safeHistory = (Array.isArray(history) ? history : [])
-    .filter((m) => m && m.content)
+    .filter((m) => m && (m.content || m.text))
     .slice(-8)
     .map((m) => ({
       role: m.role === "assistant" ? "assistant" : "user",
-      content: String(m.content),
+      content: String(m.content || m.text),
     }));
 
-  const openaiKey = process.env.OPENAI_API_KEY || "";
-  const geminiKey = process.env.GEMINI_API_KEY || "";
-  const claudeKey = process.env.ANTHROPIC_API_KEY || "";
-  const grokKey = process.env.XAI_API_KEY || "";
-  const groqKey = process.env.GROQ_API_KEY || "";
+  const errors = [];
 
   const tryOpenAI = async () => {
     if (!openaiKey) return null;
@@ -40,14 +93,24 @@ export default async function handler(req, res) {
       : cleanPrompt;
     const r = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${openaiKey}` },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${openaiKey}`,
+      },
       body: JSON.stringify({
         model: "gpt-4o-mini",
-        messages: [{ role: "system", content: systemPrompt }, ...safeHistory, { role: "user", content: userContent }],
+        messages: [
+          { role: "system", content: systemPrompt },
+          ...safeHistory,
+          { role: "user", content: userContent },
+        ],
         temperature: 0.7,
       }),
     });
-    if (!r.ok) return null;
+    if (!r.ok) {
+      errors.push(`openai:${r.status}`);
+      return null;
+    }
     const d = await r.json();
     return d?.choices?.[0]?.message?.content?.trim() || null;
   };
@@ -65,7 +128,13 @@ export default async function handler(req, res) {
     }));
     contents.push({ role: "user", parts });
 
-    for (const modelId of ["gemini-2.5-flash", "gemini-2.0-flash"]) {
+    const geminiModels = [
+      "gemini-2.5-flash",
+      "gemini-2.0-flash",
+      "gemini-2.0-flash-lite",
+      "gemini-1.5-flash",
+    ];
+    for (const modelId of geminiModels) {
       const r = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${geminiKey}`,
         {
@@ -81,6 +150,8 @@ export default async function handler(req, res) {
         const d = await r.json();
         const txt = d?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
         if (txt) return txt;
+      } else {
+        errors.push(`gemini(${modelId}):${r.status}`);
       }
     }
     return null;
@@ -102,7 +173,10 @@ export default async function handler(req, res) {
         messages: [...safeHistory, { role: "user", content: cleanPrompt }],
       }),
     });
-    if (!r.ok) return null;
+    if (!r.ok) {
+      errors.push(`claude:${r.status}`);
+      return null;
+    }
     const d = await r.json();
     return d?.content?.[0]?.text?.trim() || null;
   };
@@ -111,14 +185,24 @@ export default async function handler(req, res) {
     if (!grokKey) return null;
     const r = await fetch("https://api.x.ai/v1/chat/completions", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${grokKey}` },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${grokKey}`,
+      },
       body: JSON.stringify({
         model: "grok-2-latest",
-        messages: [{ role: "system", content: systemPrompt }, ...safeHistory, { role: "user", content: cleanPrompt }],
+        messages: [
+          { role: "system", content: systemPrompt },
+          ...safeHistory,
+          { role: "user", content: cleanPrompt },
+        ],
         temperature: 0.7,
       }),
     });
-    if (!r.ok) return null;
+    if (!r.ok) {
+      errors.push(`grok:${r.status}`);
+      return null;
+    }
     const d = await r.json();
     return d?.choices?.[0]?.message?.content?.trim() || null;
   };
@@ -127,14 +211,24 @@ export default async function handler(req, res) {
     if (!groqKey) return null;
     const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${groqKey}` },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${groqKey}`,
+      },
       body: JSON.stringify({
         model: "llama-3.3-70b-versatile",
-        messages: [{ role: "system", content: systemPrompt }, ...safeHistory, { role: "user", content: cleanPrompt }],
+        messages: [
+          { role: "system", content: systemPrompt },
+          ...safeHistory,
+          { role: "user", content: cleanPrompt },
+        ],
         temperature: 0.7,
       }),
     });
-    if (!r.ok) return null;
+    if (!r.ok) {
+      errors.push(`groq:${r.status}`);
+      return null;
+    }
     const d = await r.json();
     return d?.choices?.[0]?.message?.content?.trim() || null;
   };
@@ -154,9 +248,14 @@ export default async function handler(req, res) {
       if (reply) {
         return res.status(200).json({ ok: true, reply });
       }
-    } catch {}
+    } catch (e) {
+      errors.push(e?.message || "err");
+    }
   }
 
-  return res.status(503).json({ ok: false, error: "No server-side AI provider configured" });
-}
-
+  return res.status(503).json({
+    ok: false,
+    error: "No working server-side AI provider",
+    details: errors,
+  });
+};
