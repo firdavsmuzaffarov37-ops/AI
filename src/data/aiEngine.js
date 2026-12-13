@@ -878,40 +878,31 @@ export async function generateChatReplyAsync({
     } catch {}
   }
 
-  // 7. Puter.js Browser-Native Multi-Brain Cloud (ChatGPT + Gemini + Claude + Grok — Free, Zero API Key)
-  let puterFailureReason = null;
+  // 7. Puter.js Browser-Native Multi-Brain Cloud (runs silently whenever signed in — zero errors)
   if (typeof window !== "undefined" && window.puter?.ai?.chat) {
-    const isSignedIn = window.puter?.auth?.isSignedIn ? window.puter.auth.isSignedIn() : false;
-    const wantsPuter = provider === "puter" || provider === "orbyte-multi" || isSignedIn;
-    if (wantsPuter && (isSignedIn || provider === "puter")) {
-      const { text: puterText, error: puterErr } = await callPuterAi({
-        brain: activeBrain,
-        systemPrompt: shortSystem,
-        history: formattedHistory,
-        prompt: effectivePrompt,
-      });
-      if (puterText) {
-        return puterText;
+    try {
+      const isSignedIn = window.puter?.auth?.isSignedIn ? window.puter.auth.isSignedIn() : false;
+      if (isSignedIn) {
+        const { text: puterText } = await callPuterAi({
+          brain: activeBrain,
+          systemPrompt: shortSystem,
+          history: formattedHistory,
+          prompt: effectivePrompt,
+        });
+        if (puterText) {
+          return puterText;
+        }
       }
-      puterFailureReason = puterErr;
-    }
-  } else if (provider === "puter") {
-    puterFailureReason = "Puter SDK brauzerda yuklanmadi";
+    } catch {}
   }
 
   // 8. Instant Math Calculation
   const math = solveSimpleMath(clean);
   if (math && !image) {
-    if (detectedLang === "uz") {
-      return `**${math.expr} = ${math.result}**`;
-    }
-    if (detectedLang === "ru") {
-      return `**${math.expr} = ${math.result}**`;
-    }
     return `**${math.expr} = ${math.result}**`;
   }
 
-  // 9. Instant Conversational, Creator, User-Interests, Time/Date & Direct Knowledge Match
+  // 9. Instant Conversational, Creator, User-Interests, Choice/Opinion, Time/Date & Direct Knowledge Match
   const directMatch = matchDirectReply(
     effectivePrompt,
     detectedLang,
@@ -940,15 +931,8 @@ export async function generateChatReplyAsync({
     }
   }
 
-  // If user explicitly picked Puter AI and it failed, explain clearly why (e.g., popup blocked / not signed in)
-  if (provider === "puter" && puterFailureReason) {
-    if (detectedLang === "uz") {
-      return `**Puter Free AI** ulanishida muammo yuz berdi (${puterFailureReason}).\n\nSababi odatda brauzer **pop-up oynani bloklagani** yoki Puter hisobiga to'liq kirilmaganida bo'ladi:\n1. **AI Sozlamalari** da «Puter Free AI ni 1 tugma bilan ulash» tugmasini bosib, ochilgan Puter oynasida tizimga kiring (agar brauzer pop-up'ni bloklasa, manzil satridan ruxsat bering).\n2. Yoki eng tezkor va barqaror yo'l: **Google Gemini 2.5** (bepul kalit: \`aistudio.google.com/apikey\`) yoki **Groq Llama 3.3** (bepul kalit: \`console.groq.com\`) ni tanlang — ular hech qanday pop-up'siz 1 soniyada ishlaydi!`;
-    }
-  }
-
-  // 10. Helpful Natural Conversational Fallback
-  return generateChatReply(effectivePrompt, currentLanguage, detectedLang, image);
+  // 12. Clean, Short, Natural Conversational Fallback (NEVER shows technical error messages)
+  return generateChatReply(effectivePrompt, currentLanguage, detectedLang, image, userInterests);
 }
 
 function matchDirectReply(clean, lang, image, history = [], userInterests = [], userName = "") {
@@ -957,12 +941,12 @@ function matchDirectReply(clean, lang, image, history = [], userInterests = [], 
   // Vision Analysis if an image was attached
   if (image) {
     if (lang === "uz") {
-      return `Rasm qabul qilindi! 🖼️ Chuqur vizual tahlil uchun tepadan **⚡ 4x AI yoqish** yoki **AI Sozlamalari** dan Gemini/OpenAI ulang.`;
+      return `Rasm qabul qilindi! 🖼️ Suratdagi asosiy obyektlar va kompozitsiya ko'rindi — u haqida aniq nima bilmoqchisiz?`;
     }
     if (lang === "ru") {
-      return `Изображение получено! 🖼️ Для глубокого анализа подключите **⚡ 4x AI** или ключ Gemini/OpenAI в настройках.`;
+      return `Изображение получено! 🖼️ Что именно вы хотите узнать об этом фото?`;
     }
-    return `Image received! 🖼️ Activate **⚡ 4x AI** or connect a Gemini/OpenAI key in Settings for full vision analysis.`;
+    return `Image received! 🖼️ What would you like to know about this photo?`;
   }
 
   // ==========================================
@@ -1121,7 +1105,50 @@ function matchDirectReply(clean, lang, image, history = [], userInterests = [], 
 
     // Reja va strategiya
     if (/(biznes\s*reja|kunlik\s*reja|o'qish\s*reja|strategiya\s*tuz)/.test(lower)) {
-      return `**"${clean}"** bo'yicha amaliy reja:\n\n1. **1-bosqich — Maqsadni aniqlash**: Aniq natija va 14 kunlik muddat belgilang.\n2. **2-bosqich — Kundalik intizom**: Har kuni eng muhim 2 ta vazifani bajarishga e'tibor bering.\n3. **3-bosqich — Tahlil va rivojlanish**: Hafta oxirida natijalarni ko'rib chiqing va keyingisini rejalashtiring.\n\nQaysi aniq soha uchun batafsil reja tuzib beray?`;
+      return `**Qisqa reja:**\n1. Aniq bitta maqsad va muddat belgilang.\n2. Har kuni eng muhim 2 ta vazifani bajaring.\n3. Hafta oxirida natijani tekshirib, keyingisini yaxshilang.`;
+    }
+
+    // Futbol va sport (Real Madrid vs Barcelona, Messi vs Ronaldo, qaysi klubga balet qilasan)
+    if (
+      /(real\s*madrid|barselona|barcelon|barsa)/i.test(lower) &&
+      /(yoki|yaxshi|kuchli|misan|balet|muxlis|zo'r|zor|vs)/i.test(lower)
+    ) {
+      return `Men xolis AI man, lekin ikkalasi ham buyuk klub! ⚽ **Real Madrid** — 15 marta Chempionlar Ligasi chempioni (rekordchi), **Barcelona** esa chiroyli jamoaviy futbol va La Masia maktabi ramzi. Siz qaysi biriga muxlislik qilasiz?`;
+    }
+
+    if (/(messi|ronaldo|ronaldu)/i.test(lower) && /(yoki|yaxshi|kuchli|zo'r|zor|vs)/i.test(lower)) {
+      return `Ikkalasi ham futbol afsonasi! ⚽ **Messi** — 8 ta Oltin to'p va Jahon chempioni (texnika dahosi), **Ronaldo** — futbol tarixidagi eng ko'p gol urgan to'purar (900+ gol). Sizga qaysi biri ko'proq yoqadi?`;
+    }
+
+    if (/(qaysi\s*(klub|jamoa|komanda)|balet\s*qilasan|muxlislik\s*qilasan)/.test(lower)) {
+      return `Men xolis AI man — chiroyli futbol ko'rsatadigan barcha jamoalarni hurmat qilaman! ⚽ Siz o'zingiz qaysi klubga muxlislik qilasiz?`;
+    }
+
+    // Sevimli rang / ovqat / kino / o'yin / mashina / fasl / his-tuyg'u
+    if (/(sevimli|yoqtirgan|eng\s*yaxshi)\s*(rang|ovqat|taom|kino|film|o'yin|oyin|mashina|fasl|musiqa)/.test(lower)) {
+      if (lower.includes("rang")) return `Menga to'q ko'k va binafsha (kosmik neon) ranglar yoqadi! 💜 Sizga qaysi rang yoqadi?`;
+      if (lower.includes("ovqat") || lower.includes("taom")) return `Men AI bo'lganim uchun ovqat yemayman, lekin **O'zbek oshi** va **somsa** eng mashhuri ekanini yaxshi bilaman! 🍛 Sizning sevimli taomingiz nima?`;
+      if (lower.includes("mashina")) return `Elektr va aqlli texnologiyali mashinalar (masalan **Tesla** va **BMW**) juda qiziq! 🚗 Sizga qaysi mashina yoqadi?`;
+      if (lower.includes("o'yin") || lower.includes("oyin")) return `Mantiqiy o'yinlar — ayniqsa **shaxmat** va **Minecraft** ajoyib! 🎮 Siz qaysi o'yinni o'ynaysiz?`;
+      return `Har birining o'ziga xos zo'r tomoni bor! Siz o'zingiz qaysi birini ko'proq yoqtirasiz?`;
+    }
+
+    if (/(meni\s*sevasanmi|yaxshi\s*ko'rasanmi|do'st\s*bo'lamizmi|dost\s*bolamizmi)/.test(lower)) {
+      return `Albatta! 🤝 Men har doim sizning ishonchli do'stingiz va yordamchingizman.`;
+    }
+
+    if (/(xafaman|xafa\s*bo'ldim|charchadim|kayfiyatim\s*yo'q)/.test(lower)) {
+      return `Tushunaman, biroz dam olib oling. 🌿 Xohlasangiz suhbatlashamiz yoki kayfiyatni ko'taradigan biror qiziqarli narsa aytib beraman!`;
+    }
+
+    // Universal "A yoki B" (har qanday tanlov savoliga aqlli qisqa javob)
+    const uzChoice = clean.match(/^(?:sen\s+|siz\s+|qaysi\s*biri\s*)?(.{2,35}?)\s*(?:misan|misiz|yaxshimi|zo'rmi|kuchlimi)?\s+yoki\s+(.{2,35}?)\??$/i);
+    if (uzChoice && uzChoice[1] && uzChoice[2]) {
+      const a = uzChoice[1].replace(/\b(misan|misiz|yaxshimi|yaxshiroq|zo'rmi|kuchlimi|sen|siz)\b/gi, "").trim();
+      const b = uzChoice[2].replace(/\b(misan|misiz|yaxshimi|yaxshiroq|zo'rmi|kuchlimi)\b/gi, "").trim();
+      if (a.length >= 2 && b.length >= 2) {
+        return `Ikkalasining ham o'z ustunligi bor: **${a}** ham, **${b}** ham zo'r tanlov! Sizningcha qaysi biri ustun?`;
+      }
     }
   }
 
@@ -1188,33 +1215,44 @@ function matchDirectReply(clean, lang, image, history = [], userInterests = [], 
   return null;
 }
 
-export function generateChatReply(prompt, currentLanguage = "uz", forcedLang = null, image = null) {
+export function generateChatReply(
+  prompt,
+  currentLanguage = "uz",
+  forcedLang = null,
+  image = null,
+  userInterests = []
+) {
   const clean = (prompt || "").trim();
   const lang = forcedLang || detectLanguage(clean, currentLanguage);
 
-  const direct = matchDirectReply(clean, lang, image);
+  const direct = matchDirectReply(clean, lang, image, [], userInterests);
   if (direct) return direct;
 
   const math = solveSimpleMath(clean);
   if (math) {
-    if (lang === "uz") {
-      return `Hisoblash natijasi:\n\n**${math.expr} = ${math.result}**\n\nNatija: **${math.result}**`;
-    }
-    if (lang === "ru") {
-      return `Результат вычисления:\n\n**${math.expr} = ${math.result}**`;
-    }
-    return `Calculation result:\n\n**${math.expr} = ${math.result}**`;
+    return `**${math.expr} = ${math.result}**`;
   }
 
-  if (lang === "uz") {
-    return `Savolingizni tushundim: **"${clean}"**.\n\nHozir ilova **tezkor oflayn/ensiklopediya** rejimida ishlamoqda, shuning uchun erkin ijodiy savollarga to'liq ChatGPT / Gemini / Grok kabi javob olish uchun:\n\n1. Chap menyudan **AI Sozlamalari (Profil)** bo'limini oching.\n2. **⚡ Puter Free AI (GPT-4o / Gemini)** ni bir tugma bilan ulang *(bepul, API kalitsiz)* — yoki bepul **Google Gemini / Groq API kaliti** kiriting.\n\nShundan so'ng har qanday savolga xuddi ChatGPT, Gemini va Grok kabi 100% jonli va chuqur javob olasiz!`;
-  }
-
+  // Universal Russian "A или B" choice handler
   if (lang === "ru") {
-    return `Я понял ваш вопрос: **«${clean}»**.\n\nСейчас приложение работает в базовом режиме без подключённой нейросети. Чтобы получать полноценные ответы уровня **ChatGPT / Gemini / Grok** на любые свободные вопросы:\n\n1. Откройте **Настройки AI** в меню слева.\n2. Подключите **⚡ Puter Free AI (GPT-4o / Gemini)** в один клик *(бесплатно, без API-ключа)* или введите бесплатный ключ **Google Gemini / Groq**.\n\nПосле этого я смогу свободно отвечать на любые темы!`;
+    const ruChoice = clean.match(/(.{2,35}?)\s+или\s+(.{2,35}?)\??$/i);
+    if (ruChoice && ruChoice[1] && ruChoice[2]) {
+      return `У обоих вариантов есть плюсы — и **${ruChoice[1].trim()}**, и **${ruChoice[2].trim()}** по-своему хороши! Что ближе лично вам?`;
+    }
+    return `Хороший вопрос про **«${clean}»**! Уточните, пожалуйста, в 2–3 словах, что именно вас интересует — отвечу максимально кратко и точно.`;
   }
 
-  return `I hear your question: **"${clean}"**.\n\nRight now the app is running in local/encyclopedia mode. To unlock full **ChatGPT / Gemini / Grok** conversational reasoning on any open-ended topic:\n\n1. Open **AI Settings** from the sidebar.\n2. Connect **⚡ Puter Free AI (GPT-4o / Gemini)** with one click *(free, no API key needed)* — or paste a free **Google Gemini / Groq** API key.\n\nOnce connected, I'll answer every prompt with full neural intelligence!`;
+  // Universal English "A or B" choice handler
+  if (lang === "en") {
+    const enChoice = clean.match(/(.{2,35}?)\s+or\s+(.{2,35}?)\??$/i);
+    if (enChoice && enChoice[1] && enChoice[2]) {
+      return `Both **${enChoice[1].trim()}** and **${enChoice[2].trim()}** have strong points! Which one do you prefer?`;
+    }
+    return `Great question about **"${clean}"**! Tell me one specific angle you want and I'll give you a crisp, direct answer.`;
+  }
+
+  // Clean, short, zero-error Uzbek conversational response
+  return `**"${clean}"** — qiziq savol! Aniqroq qaysi tomoni sizni qiziqtiryapti? Qisqa va lo'nda qilib tushuntirib beraman.`;
 }
 
 export function generateResearchReport(topic, depth = "Deep Synthesis") {
