@@ -159,3 +159,4 @@ export default async function handler(req, res) {
 
   return res.status(503).json({ ok: false, error: "No server-side AI provider configured" });
 }
+
